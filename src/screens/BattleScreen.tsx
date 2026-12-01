@@ -25,14 +25,36 @@ const ACTIONS: { id: string; name: string; icon: string; cost: string; hint: str
   { id: 'repair', name: 'Ремонт', icon: 'repair', cost: '2', hint: 'Восстановить прочность' },
 ];
 
+type BattleTab = 'ops' | 'map' | 'story' | 'raid' | 'duel' | 'practice' | 'coop' | 'tournament';
+const PRIMARY_MODES = [
+  { id: 'ops', label: 'Операции', icon: 'battle' },
+  { id: 'map', label: 'Карта мира', icon: 'radar' },
+  { id: 'story', label: 'Кампания', icon: 'flag' },
+] as const;
+const OTHER_MODES = [
+  ['raid', 'Рейд'], ['duel', 'Дуэли'], ['practice', 'Тренировка'], ['coop', 'Кооператив'], ['tournament', 'Турнир'],
+] as const;
+
 export function BattleScreen() {
   const { view } = useGame();
-  const [tab, setTab] = useState<'ops' | 'map' | 'story' | 'raid' | 'duel' | 'practice' | 'coop' | 'tournament'>('ops');
+  const [tab, setTab] = useState<BattleTab>('ops');
   const [mapTarget, setMapTarget] = useState('sector_0');
   if (view.battle) return <BattleArena />;
   return (
     <div className="screen">
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'ops' as const, label: 'Операции', icon: 'battle' }, { id: 'map' as const, label: 'Карта мира', icon: 'radar' }, { id: 'story' as const, label: 'Кампания', icon: 'flag' }, { id: 'raid' as const, label: 'Рейд', icon: 'radar' }, { id: 'duel' as const, label: 'Дуэли', icon: 'trophy', badge: view.pvp.prev && !view.pvp.prev.claimed ? '!' : null }, { id: 'practice' as const, label: 'Тренировка', icon: 'wrench' }, { id: 'coop' as const, label: 'Кооператив', icon: 'profile', badge: view.indicators?.invites || null }, { id: 'tournament' as const, label: 'Турнир', icon: 'trophy' }]} />
+      <div className="battle-mode-controls">
+        <Tabs<BattleTab> value={tab} onChange={setTab} tabs={[...PRIMARY_MODES]} />
+        <label className="field">Другие режимы
+          <select value={OTHER_MODES.some(([id]) => id === tab) ? tab : ''} onChange={(event) => {
+            if (event.target.value) setTab(event.target.value as BattleTab);
+          }}>
+            <option value="" disabled>Выбрать режим</option>
+            {OTHER_MODES.map(([id, name]) => <option value={id} key={id}>{name}
+              {id === 'coop' && view.indicators?.invites ? ` · приглашений: ${view.indicators.invites}` : id === 'duel' && view.pvp.prev && !view.pvp.prev.claimed ? ' · есть награда' : ''}
+            </option>)}
+          </select>
+        </label>
+      </div>
       {tab === 'ops' && <MissionBoard />}
       {tab === 'map' && <WorldMap initial={mapTarget} />}
       {tab === 'story' && <CampaignBoard />}

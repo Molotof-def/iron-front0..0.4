@@ -47,21 +47,36 @@ export function HangarScreen() {
         </div>
         <div className="tags"><ClassBadge cls={cur.c.class} /><span className={`chip ${rarityClass(cur.c.rarity)}`}>{cur.c.rarity}</span><span className="chip">{cur.c.country}</span><span className="chip">Ур. техники {cur.c.tier}</span></div>
         <p className="muted">{cur.c.desc}</p>
-        <p className="muted small">{config.classes[cur.c.class].role}: {config.classes[cur.c.class].desc}</p>
+        
         <TankStats cfg={cur.c} v={cur.v} />
         {cur.v.owned ? <OwnedActions v={cur.v} cfg={cur.c} inSquad={inSquad} toggleSquad={toggleSquad} /> : <ProduceBlock v={cur.v} cfg={cur.c} />}
+        <div className="hangar-tools">
         <Btn variant="ghost" icon="info" onClick={() => { setCmp(cmp ?? rows.find((r) => r.c.id !== cur.c.id && r.v.owned)?.c.id ?? rows.find((r) => r.c.id !== cur.c.id)?.c.id ?? null); setCmpOpen(true); }}>Сравнить</Btn>
         <Btn variant="ghost" icon="info" onClick={() => setPhoto(true)}>Фоторежим</Btn>
         <Btn variant="ghost" icon="star" onClick={() => act('tank/favorite', { tankId: cur.c.id })}>{cur.v.favorite ? 'Убрать из избранного' : 'В избранное'}</Btn>
-        {cur.v.owned && <p className="small muted">С начала обновления: боёв {cur.v.battles} · побед {cur.v.wins}</p>}
-        <p className="muted small hist">{cur.c.history}</p>
+        </div>
+        <details className="simple-disclosure">
+          <summary>О машине</summary>
+          <p className="muted small">{config.classes[cur.c.class].role}: {config.classes[cur.c.class].desc}</p>
+          {cur.v.owned && <p className="small muted">С начала обновления: боёв {cur.v.battles} · побед {cur.v.wins}</p>}
+          <p className="muted small hist">{cur.c.history}</p>
+        </details>
       </Panel>
 
-      {cur.v.owned && <div className="crew hangar-extra"><CrewPanel cfg={cur.c} v={cur.v} /><ModulesPanel cfg={cur.c} v={cur.v} /><ItemsPanel /></div>}
+      {cur.v.owned && <details className="crew hangar-extra panel">
+        <summary>Экипаж, модули и расходники</summary>
+        <div><CrewPanel cfg={cur.c} v={cur.v} /><ModulesPanel cfg={cur.c} v={cur.v} /><ItemsPanel /></div>
+      </details>}
 
       <Panel className="collection" title="Коллекция" icon="star" right={<span className="muted small">{view.tanks.filter((t) => t.owned).length}/{config.tanks.length}</span>}>
+        <div className="hangar-filters">
         <label className="field">Поиск техники<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Название, серия или редкость" /></label>
-        <div className="filters">{FILTERS.map(([k, n]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setPage(0); }}>{n}</button>)}</div>
+        <label className="field">Показать
+          <select value={filter} onChange={(event) => { setFilter(event.target.value as Filter); setPage(0); }}>
+            {FILTERS.map(([key, label]) => <option value={key} key={key}>{config.classes[key as TankClass]?.name ?? label}</option>)}
+          </select>
+        </label>
+        </div>
         {view.produceQueue.length > 0 && <div className="queue-box">{view.produceQueue.map((q) => <div key={q.id}><span className="small">Производство: {config.tanks.find((t) => t.id === q.tankId)?.name}</span><TimerBar startedAt={q.startedAt} endsAt={q.endsAt} /></div>)}</div>}
         {shown.length === 0 ? <Empty>В этой категории пока ничего нет.</Empty> : (
           <ul className="cards">

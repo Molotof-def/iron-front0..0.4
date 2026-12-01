@@ -462,3 +462,23 @@ input, textarea { accent-color: var(--amber); caret-color: var(--amber); }
 .calendar-list { display: grid; gap: 5px; margin-block: 10px; }
 .calendar-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; border-top: 1px solid var(--line); padding-block: 10px; }
 .calendar-list time { color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.base-fold { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+.base-fold > button, .lab-shortcut { width: 100%; min-height: 48px; display: flex; align-items: center; gap: 9px; text-align: left; padding: 8px 11px; }
+.base-fold > button b, .lab-shortcut span { flex: 1; }
+.base-fold > button svg, .lab-shortcut svg { flex: none; color: var(--olive); }
+.base-fold > div { padding: 0 11px 11px; }
+.lab-shortcut { border: 1px solid var(--line2); border-radius: var(--radius); background: var(--panel); }
+.lab-shortcut small { display: block; color: var(--muted); }
+.rates-panel > .btn { margin-top: 8px; }
+.command-copy h1 { max-width: 12ch; }
+.simple-disclosure { border-top: 1px solid var(--line); padding-top: 9px; margin-top: 10px; }
+.simple-disclosure summary { cursor: pointer; min-height: 37px; }
+.battle-mode-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 14px; }
+.battle-mode-controls .tabs, .battle-mode-controls .field { margin: 0; }
+.battle-mode-controls .field { flex: 0 1 235px; min-width: 0; }
+.battle-mode-controls select { width: 100%; }
+@media (max-width: 600px) {
+  .command-hero { min-height: 245px; gap: 14px; }
+  .command-status { row-gap: 5px; }
+}

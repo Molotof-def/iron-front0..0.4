@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { Icon } from './Icon';
 import { useGame } from '../state/GameProvider';
@@ -90,16 +90,38 @@ export function StatRow({ icon, label, value, next, max }: { icon: string; label
 }
 
 export function Modal({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  useEffect(() => { close.current = onClose; }, [onClose]);
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const element = dialog.current;
+    if (!element) return;
+    const opener = document.activeElement;
+    const focusable = () => [...element.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]',
+    )].filter((node) => node.getClientRects().length > 0);
+    (focusable()[0] ?? element).focus({ preventScroll: true });
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { close.current(); return; }
+      if (event.key !== 'Tab') return;
+      const items = focusable();
+      const position = items.indexOf(document.activeElement as HTMLElement);
+      if (items.length && (position < 0 || (event.shiftKey ? position === 0 : position === items.length - 1))) {
+        event.preventDefault();
+        items[event.shiftKey ? items.length - 1 : 0].focus();
+      } else if (!items.length) event.preventDefault();
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
   if (!open) return null;
   return (
     <div className="modal-back" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
+      <div ref={dialog} className="modal" tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <header className="modal-head"><h3>{title}</h3><button className="icon-btn" aria-label="Закрыть" onClick={onClose}><Icon name="x" /></button></header>
         <div className="modal-body">{children}</div>
       </div>

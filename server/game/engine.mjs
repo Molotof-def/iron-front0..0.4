@@ -411,6 +411,38 @@ function upgradeTank(state, ctx, { tankId }) {
   track(state, 'upgrade');
   pushEvent(state, 'upgrade', `${def.name} улучшен до уровня ${t.level}.`, ctx.now);
 }
+function setResearchPlan(state, ctx, { techId }) {
+  if (techId === null) {
+    delete state.researchGoal;
+    return;
+  }
+  if (typeof techId !== 'string' || !Object.hasOwn(D.TECH_BY_ID, techId)) fail('unknown_tech', 'Неизвестная технология.');
+  if (state.researchDone.includes(techId)) fail('done', 'Технология уже изучена.');
+  state.researchGoal = techId;
+}
+
+export function researchPlan(state, timeScale = 1) {
+  const goal = state.researchGoal;
+  if (typeof goal !== 'string' || !Object.hasOwn(D.TECH_BY_ID, goal)) return null;
+  const steps = [];
+  const cost = {};
+  let seconds = 0;
+  let lab = 0;
+  for (let tech = D.TECH_BY_ID[goal]; tech; tech = tech.req ? D.TECH_BY_ID[tech.req] : null) {
+    steps.unshift(tech.id);
+    lab = Math.max(lab, tech.lab);
+    if (state.researchDone.includes(tech.id)) continue;
+    const queued = state.researchQueue.find((row) => row.techId === tech.id);
+    if (queued) {
+      seconds += Math.max(0, Math.ceil((queued.endsAt - state.lastTick) / 1000));
+    } else {
+      seconds += researchDurationMs(state, tech, timeScale) / 1000;
+      for (const [key, amount] of Object.entries(tech.cost)) cost[key] = (cost[key] || 0) + amount;
+    }
+  }
+  return { goal, steps, cost, seconds, lab };
+}
+
 function startResearch(state, ctx, { techId }) {
   throwIf(checkResearch(state, techId));
   const t = D.TECH_BY_ID[techId];
@@ -1047,7 +1079,7 @@ const HANDLERS = {
   'profile/style': equipProfile, 'tank/favorite': toggleFavorite, 'supply/buy': buySupply,
   'build/start': startBuilding, 'build/cancel': cancelBuilding,
   'tank/produce': produceTank, 'tank/produce-cancel': cancelProduction, 'tank/upgrade': upgradeTank, 'squad/set': setSquad,
-  'research/start': startResearch, 'research/cancel': cancelResearch,
+  'research/start': startResearch, 'research/cancel': cancelResearch, 'research/plan': setResearchPlan,
   'battle/start': startBattle, 'battle/action': battleAction, 'battle/claim': claimBattle,
   'quest/claim': claimQuest, 'weekly/claim': claimWeekly, 'tank/skill': learnSkill, 'tank/respec': respecCrew, 'pass/claim': claimPass, 'cosmetic/equip': equipCosmetic, 'pvp/defense': setDefense, 'pvp/start': startDuel, 'pvp/season-claim': claimSeason, 'clan/claim': claimClan, 'clan/war-claim': claimWar, 'tank/module': upgradeModule, 'item/craft': craftItem, 'raid/start': startRaid, 'campaign/claim': claimChapter, 'profile/notify': setNotify, 'referral/claim': claimReferral, 'tutorial/claim': claimTutorial, 'tutorial/skip': skipTutorial, 'bonus/claim': claimBonus, 'achievement/claim': claimAchievement, 'profile/nickname': setNickname,
 };
@@ -1067,6 +1099,7 @@ export function perform(state, action, payload, opts) {
   if (requestId && next.recent.includes(requestId)) fail('duplicate_request', 'Запрос уже был обработан.', 409);
   const fields = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
   for (const key of ['buildingId', 'tankId', 'techId', 'missionId', 'slot', 'itemId']) {
+    if (action === 'research/plan' && key === 'techId' && fields[key] === null) continue;
     if (Object.hasOwn(fields, key) && (typeof fields[key] !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(fields[key]))) fail('invalid_id', 'Некорректный идентификатор.');
   }
   handler(next, ctx, fields);

@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react';
 import { tg } from './lib/telegram';
 import { Icon } from './components/Icon';
 import { AwayModal, HelpModal, TutorialBar } from './components/Guide';
-import { ToastHost } from './components/ui';
+import { Modal, ResIcon, ToastHost } from './components/ui';
 import { BaseScreen } from './screens/BaseScreen';
 import { BattleScreen } from './screens/BattleScreen';
 import { BuildScreen } from './screens/BuildScreen';
@@ -12,63 +12,91 @@ import { QuestsScreen } from './screens/QuestsScreen';
 import { ResearchScreen } from './screens/ResearchScreen';
 import { GameProvider, useGame } from './state/GameProvider';
 import { NavProvider, useNav } from './state/nav';
-import { RES_ORDER, RES_LABEL, compact } from './lib/format';
-import { ResIcon } from './components/ui';
+import { RES_ORDER, RES_LABEL, compact, num } from './lib/format';
 import type { Screen } from './types';
 
 const AdminScreen = lazy(() => import('./screens/AdminScreen').then((module) => ({ default: module.AdminScreen })));
-
-const NAV: { id: Screen; label: string; icon: string }[] = [
-  { id: 'base', label: 'База', icon: 'base' },
-  { id: 'hangar', label: 'Ангар', icon: 'hangar' },
-  { id: 'build', label: 'Стройка', icon: 'build' },
-  { id: 'research', label: 'Наука', icon: 'research' },
-  { id: 'battle', label: 'Бой', icon: 'battle' },
-  { id: 'quests', label: 'Задания', icon: 'quests' },
-  { id: 'profile', label: 'Профиль', icon: 'profile' },
+const NAV = {
+  base: { label: 'Штаб', icon: 'base', description: 'Командный центр и территория базы' },
+  hangar: { label: 'Ангар', icon: 'hangar', description: 'Техника, экипажи и производство' },
+  build: { label: 'Строительство', icon: 'build', description: 'Здания и очереди улучшений' },
+  research: { label: 'Лаборатория', icon: 'research', description: 'Дерево технологий и план исследований' },
+  battle: { label: 'Сражения', icon: 'battle', description: 'Операции, карта и боевые режимы' },
+  quests: { label: 'Задания', icon: 'quests', description: 'Награды, пропуск и календарь' },
+  profile: { label: 'Профиль', icon: 'profile', description: 'Командир, друзья, клан и настройки' },
+} satisfies Record<Screen, { label: string; icon: string; description: string }>;
+const SECTIONS: { title: string; items: Screen[] }[] = [
+  { title: 'Операции', items: ['base', 'battle', 'quests'] },
+  { title: 'Развитие', items: ['hangar', 'build', 'research'] },
+  { title: 'Командир', items: ['profile'] },
 ];
-const FULL_LABEL: Record<Screen, string> = { base: 'База', hangar: 'Ангар', build: 'Строительство', research: 'Исследования', battle: 'Сражения', quests: 'Задания', profile: 'Профиль' };
+const MOBILE = ['base', 'hangar', 'battle', 'quests'] as const;
+const MOBILE_MORE = ['build', 'research', 'profile'] as const;
 
 function Shell() {
   const { view, config, unread } = useGame();
   const { screen, go } = useNav();
-  const [help, setHelp] = useState(false);
-  const tut = view.tutorial;
-  const hintScreen: Screen | null = !tut.done && !tut.ready ? (config.tutorial[tut.step]?.screen ?? null) : null;
-  const readyAchievements = config.achievements.filter((a) => { const st = view.achievements.find((x) => x.id === a.id); return Boolean(st && !st.claimed && st.value >= a.goal); }).length;
-  const claimable = view.quests.filter((q) => !q.claimed && q.progress >= q.goal).length + readyAchievements;
-  const battleBadge = view.battle ? (view.battle.status === 'active' ? '!' : '★') : String(view.indicators?.invites || '');
-  const profileBadge = unread + (view.indicators?.friends || 0) + (view.indicators?.mail || 0);
-  const badge = (id: Screen): string => (id === 'quests' && claimable ? String(claimable) : id === 'battle' ? battleBadge : id === 'profile' && profileBadge ? String(Math.min(profileBadge, 9)) : '');
+  const [dialog, setDialog] = useState<'help' | 'menu' | 'resources' | null>(null);
+  const goals = new Map(config.achievements.map((item) => [item.id, item.goal]));
+  const claimable = view.quests.filter((q) => !q.claimed && q.progress >= q.goal).length +
+    view.achievements.filter((item) => !item.claimed && item.value >= (item.revealed?.goal ?? goals.get(item.id) ?? Infinity)).length;
+  const tutorialTarget = !view.tutorial.done && !view.tutorial.ready ? config.tutorial[view.tutorial.step]?.screen : undefined;
+  const tutorialClass = (id: Screen) => id !== screen && tutorialTarget === id ? ' hint' : '';
+  const profileBadge = unread + (view.indicators?.friends ?? 0) + (view.indicators?.mail ?? 0);
+  const badges: Partial<Record<Screen, number>> = {
+    quests: claimable, battle: Number(Boolean(view.battle)) + (view.indicators?.invites ?? 0), profile: profileBadge,
+  };
+  const page = NAV[screen];
+  const navigate = (id: Screen) => { setDialog(null); go(id); };
+  const counter = (id: Screen) => badges[id] ? <em className="nbadge">{Math.min(9, badges[id] ?? 0)}</em> : null;
 
   return (
-    <div className="shell">
+    <div className="shell" data-screen={screen}>
       <aside className="sidebar" aria-label="Навигация">
-        <div className="brand"><span className="brand-mark">IF</span><div><b>IRON FRONT</b><small>GLOBAL OVERHAUL</small></div></div>
-        <nav>
-          {NAV.map((n) => (
-            <button key={n.id} className={`nav-item ${screen === n.id ? 'on' : ''} ${hintScreen === n.id && screen !== n.id ? 'hint' : ''}`} onClick={() => go(n.id)} aria-current={screen === n.id ? 'page' : undefined}>
-              <Icon name={n.icon} size={19} /><span>{FULL_LABEL[n.id]}</span>{badge(n.id) && <em className="nbadge">{badge(n.id)}</em>}
-            </button>
-          ))}
+        <button className="brand front-brand" onClick={() => navigate('base')} aria-label="IRON FRONT, перейти в штаб">
+          <span className="front-mark"><i /><i /><i /></span><b>IRON FRONT</b>
+        </button>
+        <nav className="front-navigation" aria-label="Разделы игры">
+          {SECTIONS.map((section) => <section key={section.title}>
+            <h2>{section.title}</h2>
+            {section.items.map((id) => <button key={id} className={`nav-item ${screen === id ? 'on' : ''}${tutorialClass(id)}`}
+              onClick={() => navigate(id)} aria-current={screen === id ? 'page' : undefined}>
+              <Icon name={NAV[id].icon} size={19} /><span>{NAV[id].label}</span>{counter(id)}
+            </button>)}
+          </section>)}
         </nav>
-        <button className="nav-item help-btn" onClick={() => setHelp(true)}><Icon name="info" size={19} /><span>Справка</span></button>
-        <div className="side-foot"><span>{view.nickname}</span><small>{view.commander.rank} · ур. {view.commander.level}</small></div>
+        <button className="nav-item help-btn" onClick={() => setDialog('help')}><Icon name="info" size={19} /><span>Справка</span></button>
+        <button className="side-foot" onClick={() => navigate('profile')}>
+          <span className="front-avatar"><Icon name="profile" size={19} /></span>
+          <span><b>{view.nickname}</b><small>{view.commander.rank} · ур. {view.commander.level}</small></span>
+          <Icon name="arrow" size={14} />
+        </button>
       </aside>
 
       <div className="main">
-        <header className="topbar">
-          <div className="topbar-id"><span className="lvl-badge">{view.commander.level}</span><b>{view.nickname}</b><small className="rank">{view.commander.rank}</small><span className="xp-mini" aria-hidden="true"><i style={{ width: `${Math.max(2, Math.min(100, ((view.commander.xp - view.commander.xpBase) / Math.max(1, view.commander.xpNext - view.commander.xpBase)) * 100))}%` }} /></span><button className="help-top" aria-label="Справка" onClick={() => setHelp(true)}><Icon name="info" size={18} /></button></div>
+        <header className="topbar front-top">
+          <div className="front-location"><Icon name={page.icon} size={19} /><b>{page.label}</b></div>
+          <div className="topbar-id">
+            <button className="front-brand" onClick={() => navigate('base')} aria-label="IRON FRONT, перейти в штаб">
+              <span className="front-mark"><i /><i /><i /></span><b>IRON FRONT</b>
+            </button>
+            <button className="front-account" onClick={() => navigate('profile')} aria-label={`Профиль: ${view.nickname}, уровень ${view.commander.level}`}>
+              <Icon name="profile" size={18} /><b>{view.commander.level}</b>
+            </button>
+            <button className="help-top" aria-label="Справка" onClick={() => setDialog('help')}><Icon name="info" size={19} /></button>
+          </div>
           <ul className="resbar" aria-label="Ресурсы">
-            {RES_ORDER.map((k) => (
-              <li key={k} title={RES_LABEL[k]} onClick={() => setHelp(true)}>
-                <ResIcon k={k} size={15} /><b>{compact(view.resources[k])}</b>
-                {k !== 'credits' && k !== 'science' && <small>/{compact(view.caps[k])}</small>}
-              </li>
-            ))}
+            {RES_ORDER.map((key) => <li key={key}>
+              <button onClick={() => setDialog('resources')} aria-label={`${RES_LABEL[key]}: ${num(view.resources[key])}`}>
+                <ResIcon k={key} size={15} /><span><b>{compact(view.resources[key])}</b><small>{RES_LABEL[key]}</small></span>
+              </button>
+            </li>)}
           </ul>
         </header>
-        <main className={`content ${tut.done ? '' : 'has-tut'}`} key={screen}>
+        <main className={`content ${view.tutorial.done ? '' : 'has-tut'}`} key={screen}>
+          {screen !== 'base' && screen !== 'research' && <header className="screen front-page-title">
+            <h1>{page.label}</h1><p>{page.description}</p>
+          </header>}
           {screen === 'base' && <BaseScreen />}
           {screen === 'hangar' && <HangarScreen />}
           {screen === 'build' && <BuildScreen />}
@@ -80,15 +108,30 @@ function Shell() {
       </div>
 
       <nav className="bottomnav" aria-label="Основная навигация">
-        {NAV.map((n) => (
-          <button key={n.id} className={`bn-item ${screen === n.id ? 'on' : ''} ${hintScreen === n.id && screen !== n.id ? 'hint' : ''}`} onClick={() => go(n.id)} aria-current={screen === n.id ? 'page' : undefined}>
-            <Icon name={n.icon} size={22} /><span>{n.label}</span>{badge(n.id) && <em className="nbadge">{badge(n.id)}</em>}
-          </button>
-        ))}
+        {MOBILE.map((id) => <button key={id} aria-label={NAV[id].label} className={`bn-item ${screen === id ? 'on' : ''}${tutorialClass(id)}`}
+          onClick={() => navigate(id)} aria-current={screen === id ? 'page' : undefined}>
+          <Icon name={NAV[id].icon} size={21} /><span>{id === 'battle' ? 'Бой' : NAV[id].label}</span>{counter(id)}
+        </button>)}
+        <button aria-haspopup="dialog" className={`bn-item ${MOBILE_MORE.some((id) => id === screen) ? 'on' : ''}${MOBILE_MORE.some((id) => tutorialClass(id)) ? ' hint' : ''}`}
+          onClick={() => setDialog('menu')}><Icon name="menu" size={21} /><span>Ещё</span>{counter('profile')}</button>
       </nav>
       <TutorialBar />
       <AwayModal />
-      <HelpModal open={help} onClose={() => setHelp(false)} />
+      <HelpModal open={dialog === 'help'} onClose={() => setDialog(null)} />
+      <Modal open={dialog === 'menu'} title="Разделы игры" onClose={() => setDialog(null)}>
+        <ul className="front-menu">{MOBILE_MORE.map((id) => <li key={id}><button className={tutorialClass(id)} onClick={() => navigate(id)}>
+          <Icon name={NAV[id].icon} size={22} />
+          <span><b>{NAV[id].label}</b><small>{NAV[id].description}</small></span><Icon name="arrow" size={17} />
+        </button></li>)}</ul>
+      </Modal>
+      <Modal open={dialog === 'resources'} title="Ресурсы и выработка" onClose={() => setDialog(null)}>
+        <dl className="front-stock">{RES_ORDER.map((key) => <div key={key}>
+          <dt><ResIcon k={key} size={17} />{RES_LABEL[key]}</dt>
+          <dd><b>{num(view.resources[key])}</b>{key !== 'credits' && key !== 'science' && <span> / {num(view.caps[key])}</span>}</dd>
+          <small>+{view.rates[key].toLocaleString('ru-RU')} в час</small>
+        </div>)}</dl>
+        <button className="btn btn-ghost" onClick={() => setDialog('help')}>Справка по ресурсам</button>
+      </Modal>
       <ToastHost />
     </div>
   );
@@ -96,11 +139,5 @@ function Shell() {
 
 export default function App() {
   if (window.location.pathname.replace(/\/$/, '') === '/admin' || (tg()?.initDataUnsafe?.start_param === 'admin' && !new URLSearchParams(location.search).has('game'))) return <Suspense fallback={<div className="boot">Загрузка панели…</div>}><AdminScreen /></Suspense>;
-  return (
-    <GameProvider>
-      <NavProvider>
-        <Shell />
-      </NavProvider>
-    </GameProvider>
-  );
+  return <GameProvider><NavProvider><Shell /></NavProvider></GameProvider>;
 }

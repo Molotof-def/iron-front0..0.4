@@ -85,7 +85,9 @@ export interface BattleView {
 export interface QuestView { id: string; name: string; desc: string; goal: number; progress: number; claimed: boolean; reward: Cost & { xp?: number } }
 export interface GameEvent { id: number; t: number; kind: string; text: string }
 
+export interface ResearchPlan { goal: string; steps: string[]; cost: Cost; seconds: number; lab: number }
 export interface GameView {
+  researchPlan: ResearchPlan | null;
   profileStyle: ProfileStyle; profileUnlocks: Record<ProfileStyleKind, string[]>;
   supplies: Record<string, number>;
   indicators?: { friends: number; invites: number; mail: number } | null;

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Supply } from '../components/Supply';
 import { useMemo, useState } from 'react';
 import { BaseScene } from '../components/BaseScene';
@@ -46,27 +47,36 @@ export function BaseScreen() {
       <section className="command-hero">
         <div className="command-copy">
           <h1>Командный<br />центр</h1>
-          <p>База «{view.nickname}» · уровень {view.base.level}</p>
+          <p>Уровень базы {view.base.level} · {view.nickname}</p>
           <div className="command-actions">
-            <Btn variant="amber" icon="battle" onClick={() => go('battle')}>{view.battle ? 'К текущему бою' : 'Выбрать операцию'}</Btn>
+            <Btn variant="amber" icon="battle" onClick={() => go('battle')}>{view.battle ? 'К текущему бою' : 'Выбрать операцию'}<Icon name="arrow" size={17} /></Btn>
             <Btn variant="ghost" icon="hangar" onClick={() => go('hangar')}>Ангар</Btn>
           </div>
         </div>
         <div className="command-status">
-          <div className="xp"><Bar value={xpPct} max={xpMax} tone="olive" label="Опыт командира" /><span>{num(view.commander.xp - view.commander.xpBase)} / {num(xpMax)} опыта</span></div>
           <span><Icon name="power" size={15} /> {view.power.used}/{view.power.produced} · {view.power.efficiency < 1 ? 'Дефицит энергии' : 'Энергия в норме'}</span>
           <button className="link" onClick={() => go('quests')}><Icon name="flag" size={14} /> {view.weekly.event.name} ×{view.weekly.event.mul}</button>
         </div>
       </section>
+
+      <nav className="command-deck" aria-label="Быстрый доступ">
+        <button onClick={() => go('build')}><Icon name="build" size={21} /><span><b>Строительство</b><small>В работе {view.buildQueue.length}/{view.base.buildSlots}</small></span><Icon name="arrow" size={15} /></button>
+        <button onClick={() => go('research')}><Icon name="research" size={21} /><span><b>Лаборатория</b><small>Занято слотов {view.researchQueue.length}/{view.base.researchSlots}</small></span><Icon name="arrow" size={15} /></button>
+        <button onClick={() => setSupplies(true)}><Icon name="steel" size={21} /><span><b>Снабжение</b><small>Обмен ресурсов</small></span><Icon name="arrow" size={15} /></button>
+      </nav>
 
       <Panel title="Территория базы" icon="base" className="scene-panel" right={<span className="muted small">Нажмите на здание</span>}>
         <BaseScene buildings={view.buildings} names={names} selected={null} onSelect={(id) => go('build', id)} />
       </Panel>
 
       <div className="side-col">
-        <TutorialPanel />
-        <DailyBonusPanel />
-        <Panel title="Что происходит сейчас" icon="clock">
+        <section className="front-activity">
+          <h2>Сводка штаба</h2>
+          <button className="front-next" onClick={hints[0].to}><Icon name={hints[0].icon} size={19} /><span>{hints[0].text}</span><Icon name="arrow" size={16} /></button>
+          <div className="front-xp"><span>{view.commander.rank} · ур. {view.commander.level}</span><small>{num(view.commander.xp - view.commander.xpBase)} / {num(xpMax)} опыта</small></div>
+          <Bar value={xpPct} max={xpMax} tone="olive" label="Опыт командира" />
+        </section>
+        <BaseFold title="Очереди" icon="clock" count={active.length} initial={active.length > 0}>
           {active.length === 0 && <p className="muted">Все очереди свободны. Запустите строительство, исследование или производство.</p>}
           <ul className="jobs">
             {active.map((a) => (
@@ -77,37 +87,56 @@ export function BaseScreen() {
             ))}
           </ul>
           <p className="muted small slots">Очереди: строительство {view.buildQueue.length}/{view.base.buildSlots} · производство {view.produceQueue.length}/{view.base.productionSlots} · исследования {view.researchQueue.length}/{view.base.researchSlots}</p>
-        </Panel>
+        </BaseFold>
 
-        <Panel title="Что делать дальше" icon="flag">
+        <BaseFold title="Что делать дальше" icon="flag">
           <ul className="hints">{hints.slice(0, 4).map((h) => <li key={h.text}><button onClick={h.to}><Icon name={h.icon} size={16} /><span>{h.text}</span><Icon name="arrow" size={14} /></button></li>)}</ul>
-        </Panel>
+        </BaseFold>
 
-        <div className="quick">
-          <Btn variant="ghost" icon="hangar" onClick={() => go('hangar')}>Ангар</Btn>
-          <Btn variant="ghost" icon="research" onClick={() => go('research')}>Исследования</Btn>
-          <Btn variant="amber" icon="battle" onClick={() => go('battle')}>В бой</Btn>
-        </div>
+        {view.researchPlan && <button className="lab-shortcut" onClick={() => go('research', 'roadmap')}>
+          <Icon name="flag" size={18} /><span><b>План исследований</b><small>{tech(view.researchPlan.goal)}</small></span><Icon name="arrow" size={17} />
+        </button>}
+        <DailyBonusPanel />
+        {!view.tutorial.done && <BaseFold title="Курс молодого бойца" icon="flag" count={view.tutorial.step}>
+          <TutorialPanel />
+        </BaseFold>}
       </div>
 
-      <Panel title="Уведомления" icon="bell" className="events-panel" right={<button className="link" onClick={markSeen}>Прочитано</button>}>
+      <BaseFold title="Уведомления" icon="bell" className="events-panel" count={view.events.length}>
+        <button className="link" onClick={markSeen}>Прочитано</button>
         <ul className="events">
           {view.events.slice(0, 6).map((e) => (
             <li key={e.id} className={`ev ev-${e.kind}`}><span>{e.text}</span><time>{timeAgo(e.t, now())}</time></li>
           ))}
         </ul>
-      </Panel>
+      </BaseFold>
 
       {supplies && <Supply onClose={() => setSupplies(false)} />}
-      <Panel title="Производство и запасы" icon="steel" className="rates-panel">
+      <div className="rates-panel">
+      <BaseFold title="Производство и запасы" icon="steel">
         <ul className="rates">
           {(['credits', 'steel', 'scrap', 'science', 'fuel'] as const).map((k) => (
             <li key={k}><span>{{ credits: 'Кредиты', steel: 'Сталь', scrap: 'Металлолом', science: 'Научные данные', fuel: 'Топливо' }[k]}</span><b>+{view.rates[k]}/ч</b></li>
           ))}
         </ul>
         <p className="muted small">Склад: сталь до {num(view.caps.steel)}, лом до {num(view.caps.scrap)}, топливо до {num(view.caps.fuel)}. Ресурсы копятся и в офлайне.</p>
-        <Btn variant="ghost" icon="steel" onClick={() => setSupplies(true)}>Магазин снабжения</Btn>
-      </Panel>
+      </BaseFold>
+      <Btn variant="ghost" icon="steel" onClick={() => setSupplies(true)}>Магазин снабжения</Btn>
+      </div>
     </div>
   );
+}
+
+
+function BaseFold({ title, icon, count, initial = false, className = '', children }: {
+  title: string; icon: string; count?: number; initial?: boolean; className?: string; children: ReactNode;
+}) {
+  const [open, setOpen] = useState(initial);
+  return <section className={`base-fold ${className}`}>
+    <button aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+      <Icon name={icon} size={16} /><b>{title}</b>{count !== undefined && <span className="muted small">{count}</span>}
+      <Icon name={open ? 'up' : 'plus'} size={15} />
+    </button>
+    <div hidden={!open}>{children}</div>
+  </section>;
 }

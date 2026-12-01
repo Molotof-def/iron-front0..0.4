@@ -26,7 +26,7 @@ export function setupTelegram(): void {
     }
   };
   try { w.onEvent?.('contentSafeAreaChanged', applyInsets); applyInsets(); } catch { /* старые клиенты */ }
-  try { w.ready(); w.expand(); w.disableVerticalSwipes?.(); w.setHeaderColor?.('#101210'); w.setBackgroundColor?.('#101210'); } catch { /* старые клиенты */ }
+  try { w.ready(); w.expand(); w.disableVerticalSwipes?.(); w.setHeaderColor?.('#101722'); w.setBackgroundColor?.('#101722'); } catch { /* старые клиенты */ }
 }
 type Kind = 'tap' | 'success' | 'error' | 'select';
 export function haptic(kind: Kind): void {

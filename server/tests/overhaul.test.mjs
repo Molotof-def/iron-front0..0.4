@@ -79,3 +79,27 @@ test('секретное достижение раскрывается при в
   s = act(s, 'achievement/claim', { achievementId: 'sealed_01' });
   assert.throws(() => act(s, 'achievement/claim', { achievementId: 'sealed_01' }), { code: 'already_claimed' });
 });
+
+test('план исследований сохраняет цель, суммирует зависимости и не расходует ресурсы', () => {
+  let state = E.newPlayer(now);
+  const resources = structuredClone(state.res);
+  state = act(state, 'research/plan', { techId: 'arm3' });
+  assert.deepEqual(state.res, resources);
+  assert.deepEqual(state.researchQueue, []);
+  const plan = buildView(state, now).researchPlan;
+  assert.deepEqual(plan.steps, ['arm1', 'arm2', 'arm3']);
+  assert.deepEqual(plan.cost, { science: 600, credits: 120, steel: 550, scrap: 80 });
+  assert.equal(plan.seconds, 4290);
+  assert.equal(plan.lab, 5);
+  state = act(state, 'research/start', { techId: 'arm1' });
+  assert.equal(buildView(state, now).researchPlan.cost.science, 540);
+  const end = state.researchQueue[0].endsAt;
+  E.settle(state, end);
+  assert.equal(buildView(state, end).researchPlan.seconds, 4200);
+  assert.deepEqual(state.researchDone, ['arm1']);
+  assert.deepEqual(state.researchQueue, []);
+  assert.throws(() => act(state, 'research/plan', { techId: 'toString' }, end), { code: 'unknown_tech' });
+  assert.throws(() => act(state, 'research/plan', { techId: 'arm1' }, end), { code: 'done' });
+  state = act(state, 'research/plan', { techId: null }, end);
+  assert.equal(buildView(state, end).researchPlan, null);
+});

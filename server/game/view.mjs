@@ -189,7 +189,7 @@ export function buildView(state, now, opts = {}) {
       squadLimit: D.squadLimit(hangar), maxTankLevel: D.maxTankLevel(state.buildings.training),
       freeRepairs: D.freeRepairs(state.buildings.repair), intel,
     },
-    buildings, buildQueue: state.buildQueue, produceQueue: state.produceQueue, researchQueue: state.researchQueue,
+    buildings, buildQueue: state.buildQueue, produceQueue: state.produceQueue, researchQueue: state.researchQueue, researchPlan: E.researchPlan(state, ts),
     tanks, techs, missions, squad: state.squad, battle: battleView(state.battle),
     quests, questsResetAt: E.nextDayAt(now), achievements,
     tutorial: { step: state.tutorial.step, total: D.TUTORIAL.length, done: state.tutorial.done, ready: E.tutorialReady(state) },
