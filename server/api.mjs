@@ -172,7 +172,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
               audit.push({ action: 'tournament_win', payload: { mission: b.missionId, turns: b.turn } });
             }
             audit.push({ action: 'match_complete', payload: {
-              mode: b.raid ? 'raid' : b.pvp ? 'duel' : b.missionId === 'simulator' ? 'training' : D.MISSION_BY_ID[b.missionId]?.type || 'operation',
+              mode: b.expedition ? 'expedition' : b.intro ? 'intro' : b.raid ? 'raid' : b.pvp ? 'duel' : b.missionId === 'simulator' ? 'training' : D.MISSION_BY_ID[b.missionId]?.type || 'operation',
               tanks: b.squad.map((unit) => unit.tankId),
             } });
           }

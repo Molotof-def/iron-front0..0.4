@@ -21,7 +21,9 @@ export interface AchievementCfg { secret?: boolean; id: string; name: string; de
 export type ProfileStyleKind = 'avatar' | 'frame' | 'title';
 export type ProfileStyle = Record<ProfileStyleKind, string>;
 export interface ProfileAsset { id: string; name: string; icon?: string }
+export interface ExpeditionRoute { id: string; name: string; description: string; arena: string; final: string; reward: Cost & { xp: number }; role?: TankClass; collection?: string }
 export interface GameConfig {
+  expedition: { title: string; fuel: number; repairCost: number; routes: ExpeditionRoute[] };
   profileStyle: Record<ProfileStyleKind, ProfileAsset[]>;
   supplies: { id: string; title: string; price: number; limit: number; reward: Cost }[];
   version: number; classes: Record<TankClass, ClassCfg>; buildings: BuildingCfg[]; tanks: TankCfg[]; techs: TechCfg[];
@@ -77,6 +79,7 @@ export interface BattleUnit {
 }
 export interface RewardView extends Cost { xp: number; bonus: boolean; firstClear: boolean; rating?: number; event?: boolean; waves?: number }
 export interface BattleView {
+  intro?: boolean; expedition?: boolean;
   title: string; raid: { wave: number } | null; pvp: { opponent: { id: string; nickname: string; level: number; rating: number; bot: boolean } } | null;
   id: string; missionId: string; status: 'active' | 'won' | 'lost' | 'retreated'; turn: number; turnLimit: number;
   arena: string; weather: string; squad: BattleUnit[]; active: number; enemies: BattleUnit[]; foe: number;
@@ -87,6 +90,9 @@ export interface GameEvent { id: number; t: number; kind: string; text: string }
 
 export interface ResearchPlan { goal: string; steps: string[]; cost: Cost; seconds: number; lab: number }
 export interface GameView {
+  intro: { available: boolean; done: boolean };
+  expeditionRewardAvailable: boolean;
+  expedition: { stage: number; phase: 'battle' | 'camp' | 'route'; route: string | null; squad: string[]; condition: { hp: number; maxHp: number; energy: number }[] | null; repaired: boolean; openRoutes: string[] } | null;
   researchPlan: ResearchPlan | null;
   profileStyle: ProfileStyle; profileUnlocks: Record<ProfileStyleKind, string[]>;
   supplies: Record<string, number>;

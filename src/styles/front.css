@@ -201,3 +201,44 @@ html { scrollbar-color: #506079 var(--bg); }
 @media (max-width: 380px) {
   .hangar-filters { grid-template-columns: minmax(0,1fr); gap: 0; }
 }
+
+/* The briefing reads from the route line into the roster, then the decisions. */
+.expedition-sheet { overflow: hidden; border: 1px solid var(--line2); border-radius: 12px; background: var(--bg2); }
+.expedition-heading {
+  min-height: 220px; display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 16px;
+  padding: clamp(16px,3vw,34px); background: linear-gradient(90deg,#0d1828 4%,#0d1828e3 39%,#0d182845), url('/flooded-arc.webp') center 53% / cover;
+}
+.expedition-heading h2 { font: 850 clamp(36px,6vw,67px)/.95 var(--display); letter-spacing: -.025em; }
+.expedition-heading p { max-width: 46ch; margin-top: 9px; color: #d6e5f3; }
+.expedition-track { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); padding: 17px clamp(12px,3vw,29px); border-block: 1px solid var(--line2); gap: 9px; }
+.expedition-track li { position: relative; display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 13px; }
+.expedition-track li span { flex: 0 0 27px; height: 27px; display: grid; place-items: center; border: 1px solid var(--line2); border-radius: 50%; }
+.expedition-track li[aria-current] { color: var(--text); }
+.expedition-track li[aria-current] span { background: var(--amber); border-color: var(--amber); color: #25160e; font-weight: 850; }
+.expedition-brief { display: grid; grid-template-columns: minmax(170px,.36fr) minmax(0,1fr); gap: clamp(12px,3vw,28px); padding: clamp(14px,3vw,29px); }
+.expedition-brief h3 { font: 760 22px/1.1 var(--display); }
+.expedition-roster { display: grid; align-content: start; gap: 9px; padding-right: 12px; border-right: 1px solid var(--line); }
+.expedition-roster li { display: grid; gap: 4px; padding-block: 7px; border-bottom: 1px solid var(--line); }
+.expedition-roster small, .expedition-route p, .expedition-note { color: var(--muted); }
+.expedition-roster .link { text-align: left; min-height: 43px; }
+.expedition-routes > p, .expedition-routes > .btn { margin-top: 10px; }
+.expedition-route { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 9px; border-bottom: 1px solid var(--line); padding-block: 12px; }
+.expedition-route > svg { color: var(--olive); }
+.expedition-route .reward-list { margin-top: 5px; font-size: 12px; }
+.expedition-note { padding: 0 15px 15px; }
+.tank-use { border-top: 1px solid var(--line); margin-top: 12px; padding-block: 10px; display: grid; justify-items: start; gap: 7px; }
+.tank-use p { font-size: 13px; color: var(--muted); }
+.first-move-note { color: var(--olive); margin-bottom: 8px; }
+.relay-tasks { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin-block: 14px; }
+.relay-tasks > div { display: grid; align-content: start; gap: 6px; border-top: 1px solid var(--line2); padding: 8px 0; }
+.relay-tasks small { display: block; color: var(--olive); }
+.relay-tasks p { color: var(--muted); font-size: 13px; }
+@media (max-width: 650px) {
+  .expedition-brief { grid-template-columns: minmax(0,1fr); }
+  .expedition-roster { border-right: 0; border-bottom: 1px solid var(--line); padding: 0 0 11px; }
+  .expedition-track li { display: grid; justify-items: start; align-content: start; font-size: 11px; }
+  .expedition-track li span { width: 27px; }
+  .expedition-route { grid-template-columns: auto minmax(0,1fr); align-items: start; }
+  .expedition-route .btn { grid-column: 2; justify-self: start; }
+  .relay-tasks { grid-template-columns: minmax(0,1fr); }
+}

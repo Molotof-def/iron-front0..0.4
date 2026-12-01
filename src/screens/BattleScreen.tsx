@@ -1,3 +1,5 @@
+import { ExpeditionBoard } from '../components/Expedition';
+import { useNav } from '../state/nav';
 import { operations } from '../api/operations';
 import { duration as formatDuration } from '../lib/format';
 import { CoopBoard } from '../components/Coop';
@@ -25,11 +27,12 @@ const ACTIONS: { id: string; name: string; icon: string; cost: string; hint: str
   { id: 'repair', name: 'Ремонт', icon: 'repair', cost: '2', hint: 'Восстановить прочность' },
 ];
 
-type BattleTab = 'ops' | 'map' | 'story' | 'raid' | 'duel' | 'practice' | 'coop' | 'tournament';
+type BattleTab = 'ops' | 'map' | 'story' | 'raid' | 'duel' | 'practice' | 'coop' | 'tournament' | 'expedition';
 const PRIMARY_MODES = [
   { id: 'ops', label: 'Операции', icon: 'battle' },
   { id: 'map', label: 'Карта мира', icon: 'radar' },
   { id: 'story', label: 'Кампания', icon: 'flag' },
+  { id: 'expedition', label: 'Экспедиция', icon: 'radar' },
 ] as const;
 const OTHER_MODES = [
   ['raid', 'Рейд'], ['duel', 'Дуэли'], ['practice', 'Тренировка'], ['coop', 'Кооператив'], ['tournament', 'Турнир'],
@@ -37,13 +40,16 @@ const OTHER_MODES = [
 
 export function BattleScreen() {
   const { view } = useGame();
-  const [tab, setTab] = useState<BattleTab>('ops');
+  const { focus } = useNav();
+  const [tab, setTab] = useState<BattleTab>(focus === 'expedition' ? 'expedition' : 'ops');
+  const activeTab = tab;
   const [mapTarget, setMapTarget] = useState('sector_0');
-  if (view.battle) return <BattleArena />;
+  if (view.battle) return <BattleArena key={view.battle.id} onExpeditionEnd={() => setTab('expedition')} />;
+  if (view.expedition) return <div className="screen"><ExpeditionBoard /></div>;
   return (
     <div className="screen">
       <div className="battle-mode-controls">
-        <Tabs<BattleTab> value={tab} onChange={setTab} tabs={[...PRIMARY_MODES]} />
+        <Tabs<BattleTab> value={activeTab} onChange={setTab} tabs={[...PRIMARY_MODES]} />
         <label className="field">Другие режимы
           <select value={OTHER_MODES.some(([id]) => id === tab) ? tab : ''} onChange={(event) => {
             if (event.target.value) setTab(event.target.value as BattleTab);
@@ -58,6 +64,7 @@ export function BattleScreen() {
       {tab === 'ops' && <MissionBoard />}
       {tab === 'map' && <WorldMap initial={mapTarget} />}
       {tab === 'story' && <CampaignBoard />}
+      {tab === 'expedition' && <ExpeditionBoard />}
       {tab === 'raid' && <RaidBoard />}
       {tab === 'duel' && <DuelBoard />}
       {tab === 'practice' && <Practice />}
@@ -268,7 +275,7 @@ function UnitCard({ u, enemy, id, fire }: { u: BattleUnit; enemy?: boolean; id: 
   );
 }
 
-function BattleArena() {
+function BattleArena({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
   const { view, config, act, busy } = useGame();
   const b = view.battle!;
   const mission = view.missions.find((m) => m.id === b.missionId);
@@ -316,7 +323,9 @@ function BattleArena() {
       </Panel>
 
       <Panel title="Команды" icon="power" className="controls">
-        {done ? <Result /> : (
+        {b.intro && !done && <p className="first-move-note">Начни с «Атаки» или «Залпа». «Защита» помогает восстановить заряд.</p>}
+        {b.expedition && <p className="first-move-note">Этап {view.expedition?.stage}/3 · прочность и заряд перейдут дальше.</p>}
+        {done ? <Result onExpeditionEnd={onExpeditionEnd} /> : (
           <>
             <div className="actions-grid">
               {ACTIONS.map((a) => {
@@ -365,16 +374,18 @@ function BattleArena() {
   );
 }
 
-function Result() {
+function Result({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
   const { view, act, busy } = useGame();
   const [share, setShare] = useState(false);
+  const { go } = useNav();
   const b = view.battle!;
   const r = b.reward;
-  const title = b.status === 'won' ? 'Победа!' : b.status === 'retreated' ? 'Отступление' : 'Поражение';
+  const checkpoint = b.expedition && b.status === 'won' && (view.expedition?.stage ?? 3) < 3;
+  const title = b.status === 'won' ? checkpoint ? 'Этап пройден' : 'Победа!' : b.status === 'retreated' ? 'Отступление' : 'Поражение';
   return (
     <div className={`result result-${b.status}`}>
       <h3>{title}</h3>
-      <p className="muted">{b.status === 'won' ? `Задача выполнена за ${b.turn} ходов.` : b.status === 'retreated' ? 'Награда за операцию не предусмотрена.' : 'Часть опыта и ресурсов всё же получена.'}</p>
+      <p className="muted">{b.status === 'won' ? `Задача выполнена за ${b.turn} ходов.` : !r?.xp ? 'За этот выезд награды нет.' : 'Часть опыта и ресурсов всё же получена.'}</p>
       {r && (
         <ul className="reward-list pop">
           {costEntries(r).map(([k, v]) => <li key={k} title={RES_LABEL[k]}><ResIcon k={k} size={15} />+{num(v)}</li>)}
@@ -386,7 +397,9 @@ function Result() {
       {r?.waves !== undefined && <p className="ok-note"><Icon name="flag" size={14} /> Пройдено волн: {r.waves}</p>}
       {r?.rating ? <p className={r.rating > 0 ? 'ok-note' : 'problem'}><Icon name="trophy" size={14} /> Рейтинг дуэлей: {r.rating > 0 ? '+' : ''}{r.rating}</p> : null}
       {r?.event && <p className="ok-note"><Icon name="flag" size={14} /> Бонус события недели применён</p>}
-      <Btn variant="amber" block icon="trophy" disabled={busy} onClick={() => act('battle/claim', { battleId: b.id }, 'Награда получена')}>Забрать награду</Btn>
+      <Btn variant="amber" block icon="trophy" disabled={busy} onClick={async () => { if (!await act('battle/claim', { battleId: b.id }, checkpoint ? undefined : 'Операция завершена')) return;
+        if (b.intro) go('base');
+        if (b.expedition) onExpeditionEnd(); }}>{checkpoint ? 'Продолжить экспедицию' : b.expedition && !r?.xp ? 'Завершить экспедицию' : b.intro && !r?.xp ? 'Вернуться в штаб' : 'Забрать награду'}</Btn>
       {b.status === 'won' && <Btn variant="ghost" block icon="arrow" onClick={() => setShare(true)}>Поделиться победой</Btn>}
       <ShareCard battle={b} open={share} onClose={() => setShare(false)} />
     </div>

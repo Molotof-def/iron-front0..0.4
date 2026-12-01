@@ -1,3 +1,4 @@
+import { EXPEDITION, INTRO, matchesRoute } from './expedition.mjs';
 // Серверный игровой движок IRON FRONT.
 // Все важные операции выполняются здесь над сохранённым состоянием игрока.
 // Время считается только по серверным меткам: клиентские часы не используются.
@@ -457,6 +458,7 @@ function setSquad(state, ctx, { squad }) {
 }
 
 function startBattle(state, ctx, { missionId, squad }) {
+  if (state.expedition) fail('expedition_active', 'Сначала завершите или сверните экспедицию.', 409);
   if (state.battle) fail(state.battle.status === 'active' ? 'battle_active' : 'claim_pending', state.battle.status === 'active' ? 'Сначала завершите текущий бой.' : 'Сначала заберите награду за прошлый бой.', 409);
   const mission = typeof missionId === 'string' && Object.hasOwn(D.MISSION_BY_ID, missionId) ? D.MISSION_BY_ID[missionId] : null;
   throwIf(checkMission(state, mission));
@@ -473,10 +475,105 @@ function startBattle(state, ctx, { missionId, squad }) {
   pushEvent(state, 'battle', `Начата операция «${mission.name}».`, ctx.now);
 }
 
+function makeSpecialBattle(state, ctx, mission, foe, squad, tag) {
+  const units = squad.map((id) => B.makePlayerUnit(D.TANK_BY_ID[id], state.tanks[id].level, combinedBonuses(state, id), mission, crewEffects(state, id)));
+  state.battle = B.createBattle({ id: nextId(state), mission, squad: units,
+    enemies: [B.makeEnemyUnit(D.TANK_BY_ID[foe], 1, 'assault', mission)], now: ctx.now,
+    freeRepairs: tag === 'intro' ? 1 : 0, repairPct: 0 });
+  state.battle[tag] = true;
+}
+
+function startIntro(state, ctx) {
+  if (state.battle || state.expedition || state.stats.battles || state.introCompleted) fail('intro_unavailable', 'Первый выезд уже пройден или начата другая операция.');
+  makeSpecialBattle(state, ctx, INTRO, 'if_0_4', [D.STARTER_TANK], 'intro');
+}
+
+function deployExpedition(state, ctx) {
+  const run = state.expedition;
+  const route = EXPEDITION.routes.find((option) => option.id === run.route);
+  const stage = run.stage;
+  const name = ['Мокрый док', route?.name, route?.final][stage - 1];
+  const arena = ['sector_5', route?.arena, 'sector_7'][stage - 1];
+  const mission = { id: 'flooded_expedition', name, arena, weather: 'clear', turnLimit: 13, diff: [.44, .48, .47][stage - 1] + (route?.id === 'road' ? .02 : 0) };
+  makeSpecialBattle(state, ctx, mission, ['if_0_4', 'if_5_3', route?.guardian][stage - 1], run.squad, 'expedition');
+  if (run.condition) {
+    for (const [index, unit] of state.battle.squad.entries()) {
+      unit.hp = Math.min(unit.maxHp, run.condition[index].hp);
+      unit.energy = run.condition[index].energy;
+    }
+    state.battle.active = state.battle.squad.findIndex((unit) => unit.hp > 0);
+  }
+  run.phase = 'battle';
+}
+
+function startExpedition(state, ctx) {
+  if (state.battle || state.expedition) fail('expedition_active', 'Сначала завершите текущую операцию.', 409);
+  throwIf(checkSquad(state, null, state.squad));
+  if (floorRes(state, 'fuel') < EXPEDITION.fuel) fail('no_fuel', 'Для экспедиции нужно 8 топлива.');
+  state.res.fuel -= EXPEDITION.fuel;
+  state.expedition = { stage: 1, phase: 'battle', route: null, squad: [...state.squad], condition: null, repaired: false };
+  deployExpedition(state, ctx);
+}
+
+function expeditionRoute(state, ctx, { routeId }) {
+  const run = state.expedition;
+  const route = EXPEDITION.routes.find((choice) => choice.id === routeId);
+  if (!run || run.phase !== 'route' || !route || state.battle) fail('route_unavailable', 'Маршрут сейчас недоступен.');
+  if (!run.squad.some((id, i) => run.condition[i].hp > 0 && matchesRoute(route, D.TANK_BY_ID[id]))) fail('route_locked', 'Для этого маршрута нужна подходящая исправная машина.');
+  run.route = route.id;
+  run.stage = 2;
+  deployExpedition(state, ctx);
+}
+
+function repairExpedition(state) {
+  const run = state.expedition;
+  if (!run || !['route', 'camp'].includes(run.phase) || run.repaired) fail('repair_unavailable', 'Ремонт на этом этапе недоступен.');
+  if (!run.condition.some((unit) => unit.hp > 0 && unit.hp < unit.maxHp)) fail('repair_unneeded', 'Исправные машины уже целы.');
+  if (floorRes(state, 'scrap') < EXPEDITION.repairCost) fail('no_resources', 'Не хватает металлолома.');
+  state.res.scrap -= EXPEDITION.repairCost;
+  for (const unit of run.condition) if (unit.hp > 0) unit.hp = Math.min(unit.maxHp, unit.hp + Math.ceil(unit.maxHp * .35));
+  run.repaired = true;
+}
+
+function continueExpedition(state, ctx) {
+  if (state.battle || state.expedition?.phase !== 'camp') fail('expedition_unavailable', 'Следующий этап ещё недоступен.');
+  state.expedition.stage = 3;
+  deployExpedition(state, ctx);
+}
+
+function cancelExpedition(state) {
+  if (state.battle || !state.expedition || state.expedition.phase === 'battle') fail('expedition_unavailable', 'Сначала завершите текущий этап.');
+  delete state.expedition;
+}
+
+function finishSpecialBattle(state, ctx, b) {
+  b.reward = { xp: 0 };
+  if (b.intro && b.status === 'won') b.reward = { credits: 130, steel: 45, xp: 100 };
+  if (b.expedition && b.status === 'won' && state.expedition.stage === 3 && state.expeditionRewardDay !== dayKey(ctx.now)) {
+    b.reward = { ...EXPEDITION.routes.find((route) => route.id === state.expedition.route).reward };
+  }
+}
+
+function claimSpecialBattle(state, ctx, b) {
+  if (b.intro && b.status === 'won') state.introCompleted = true;
+  if (!b.expedition) return;
+  const run = state.expedition;
+  if (b.status !== 'won' || run.stage === 3) {
+    if (b.reward.xp > 0) state.expeditionRewardDay = dayKey(ctx.now);
+    delete state.expedition;
+    return;
+  }
+  run.phase = run.stage === 1 ? 'route' : 'camp';
+  run.condition = b.squad.map(({ hp, maxHp, energy }) => ({ hp, maxHp, energy }));
+  run.repaired = false;
+}
+
 function finishBattle(state, ctx) {
   if (state.battle.pvp) return finishDuel(state, ctx);
   if (state.battle.raid) return finishRaid(state, ctx);
-  const b = state.battle; const mission = D.MISSION_BY_ID[b.missionId];
+  const b = state.battle;
+  if (b.intro || b.expedition) return finishSpecialBattle(state, ctx, b);
+  const mission = D.MISSION_BY_ID[b.missionId];
   if (mission.id === D.TRAINING_MISSION.id) { b.reward = {}; return; }
   const won = b.status === 'won';
   const first = won && !state.missionClears[mission.id];
@@ -523,6 +620,7 @@ function claimBattle(state, ctx, { battleId }) {
   if (b.status === 'active') fail('battle_active', 'Бой ещё не завершён.', 409);
   if (b.claimed || !b.reward) fail('already_claimed', 'Награда уже получена.', 409);
   giveReward(state, b.reward, ctx.now);
+  if (b.intro || b.expedition) claimSpecialBattle(state, ctx, b);
   b.claimed = true;
   const r = b.reward;
   pushEvent(state, 'reward', `Награда за операцию: ${[r.credits && `${r.credits} кредитов`, r.steel && `${r.steel} стали`, r.scrap && `${r.scrap} металлолома`, r.science && `${r.science} науч. данных`, r.xp && `${r.xp} XP`].filter(Boolean).join(', ') || 'нет'}.`, ctx.now);
@@ -873,6 +971,7 @@ const DUEL_ARENAS = ['desert', 'hills', 'factory', 'coast'];
 const DUEL_WEATHER = ['clear', 'rain', 'sand', 'fog'];
 const ROLE_BY_CLASS = { arty: 'skirmisher', light: 'skirmisher', heavy: 'guardian', td: 'assault', medium: 'assault' };
 function startDuel(state, ctx, { opponentId, squad }) {
+  if (state.expedition) fail('expedition_active', 'Сначала завершите или сверните экспедицию.', 409);
   if (state.battle) fail(state.battle.status === 'active' ? 'battle_active' : 'claim_pending', state.battle.status === 'active' ? 'Сначала завершите текущий бой.' : 'Сначала заберите награду за прошлый бой.', 409);
   if (commanderLevel(state) < D.PVP.minLevel) fail('commander_level', `Дуэли открываются с ${D.PVP.minLevel} уровня командира.`);
   if (state.pvp.used >= D.PVP.dailyTickets) fail('no_tickets', 'Дуэльные жетоны на сегодня закончились. Они обновляются каждые сутки.');
@@ -1002,6 +1101,7 @@ export function makeRaidWave(state, wave, now) {
   return Array.from({ length: count }, (_, i) => B.makeEnemyUnit(pool[Math.floor(rng() * pool.length)], level, boss ? 'boss' : RAID_ROLES[(i + wave) % 3], ctxm));
 }
 function startRaid(state, ctx, { squad }) {
+  if (state.expedition) fail('expedition_active', 'Сначала завершите или сверните экспедицию.', 409);
   if (state.battle) fail(state.battle.status === 'active' ? 'battle_active' : 'claim_pending', state.battle.status === 'active' ? 'Сначала завершите текущий бой.' : 'Сначала заберите награду за прошлый бой.', 409);
   if (commanderLevel(state) < D.RAID.minLevel) fail('commander_level', `Рейд открывается с ${D.RAID.minLevel} уровня командира.`);
   if (state.raid.used >= D.RAID.attempts) fail('no_attempts', 'Попытки рейда на сегодня закончились. Они обновляются каждые сутки.');
@@ -1080,6 +1180,7 @@ const HANDLERS = {
   'build/start': startBuilding, 'build/cancel': cancelBuilding,
   'tank/produce': produceTank, 'tank/produce-cancel': cancelProduction, 'tank/upgrade': upgradeTank, 'squad/set': setSquad,
   'research/start': startResearch, 'research/cancel': cancelResearch, 'research/plan': setResearchPlan,
+  'expedition/start': startExpedition, 'expedition/route': expeditionRoute, 'expedition/repair': repairExpedition, 'expedition/continue': continueExpedition, 'expedition/cancel': cancelExpedition, 'intro/start': startIntro,
   'battle/start': startBattle, 'battle/action': battleAction, 'battle/claim': claimBattle,
   'quest/claim': claimQuest, 'weekly/claim': claimWeekly, 'tank/skill': learnSkill, 'tank/respec': respecCrew, 'pass/claim': claimPass, 'cosmetic/equip': equipCosmetic, 'pvp/defense': setDefense, 'pvp/start': startDuel, 'pvp/season-claim': claimSeason, 'clan/claim': claimClan, 'clan/war-claim': claimWar, 'tank/module': upgradeModule, 'item/craft': craftItem, 'raid/start': startRaid, 'campaign/claim': claimChapter, 'profile/notify': setNotify, 'referral/claim': claimReferral, 'tutorial/claim': claimTutorial, 'tutorial/skip': skipTutorial, 'bonus/claim': claimBonus, 'achievement/claim': claimAchievement, 'profile/nickname': setNickname,
 };

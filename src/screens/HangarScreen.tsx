@@ -16,7 +16,7 @@ const MAXES = { hp: 300, armor: 70, attack: 100, mobility: 70 };
 
 export function HangarScreen() {
   const { view, config, act } = useGame();
-  const { focus } = useNav();
+  const { focus, go } = useNav();
   const [filter, setFilter] = useState<Filter>('all');
   const [sel, setSel] = useState<string>(focus || view.squad[0] || 't34');
   const [query, setQuery] = useState('');
@@ -54,6 +54,10 @@ export function HangarScreen() {
         <Btn variant="ghost" icon="info" onClick={() => { setCmp(cmp ?? rows.find((r) => r.c.id !== cur.c.id && r.v.owned)?.c.id ?? rows.find((r) => r.c.id !== cur.c.id)?.c.id ?? null); setCmpOpen(true); }}>Сравнить</Btn>
         <Btn variant="ghost" icon="info" onClick={() => setPhoto(true)}>Фоторежим</Btn>
         <Btn variant="ghost" icon="star" onClick={() => act('tank/favorite', { tankId: cur.c.id })}>{cur.v.favorite ? 'Убрать из избранного' : 'В избранное'}</Btn>
+        </div>
+        <div className="tank-use">
+          <div><b>Где пригодится</b><p>{cur.c.class === 'light' ? 'Открывает обходной шлюз в Затонувшей дуге.' : cur.c.collection === 'Энергетические' ? 'Подаёт питание на насосную станцию в Затонувшей дуге.' : 'Подходит для прохода по верхней эстакаде в Затонувшей дуге.'}</p></div>
+          <Btn variant="ghost" icon="arrow" onClick={() => go('battle', 'expedition')}>К маршрутам</Btn>
         </div>
         <details className="simple-disclosure">
           <summary>О машине</summary>

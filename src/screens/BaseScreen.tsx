@@ -10,7 +10,7 @@ import { useNav } from '../state/nav';
 import { num, timeAgo } from '../lib/format';
 
 export function BaseScreen() {
-  const { view, config, now, markSeen } = useGame();
+  const { view, config, now, markSeen, act, busy } = useGame();
   const [supplies, setSupplies] = useState(false);
   const { go } = useNav();
   const names = useMemo(() => Object.fromEntries(config.buildings.map((b) => [b.id, b.name])), [config]);
@@ -28,6 +28,7 @@ export function BaseScreen() {
   const claimable = view.quests.filter((q) => !q.claimed && q.progress >= q.goal).length;
   if (view.battle?.status === 'active') hints.push({ icon: 'battle', text: 'Бой ждёт вашего решения', to: () => go('battle') });
   else if (view.battle) hints.push({ icon: 'trophy', text: 'Заберите награду за завершённый бой', to: () => go('battle') });
+  if (view.intro.done && !view.stats.upgrades) hints.push({ icon: 'up', text: 'Улучшить машину после первого выезда', to: () => go('hangar') });
   if (claimable) hints.push({ icon: 'quests', text: `Заданий к получению награды: ${claimable}`, to: () => go('quests') });
   if (view.buildQueue.length < view.base.buildSlots) {
     const can = view.buildings.find((b) => b.next && !b.problem && !b.queued);
@@ -49,7 +50,10 @@ export function BaseScreen() {
           <h1>Командный<br />центр</h1>
           <p>Уровень базы {view.base.level} · {view.nickname}</p>
           <div className="command-actions">
-            <Btn variant="amber" icon="battle" onClick={() => go('battle')}>{view.battle ? 'К текущему бою' : 'Выбрать операцию'}<Icon name="arrow" size={17} /></Btn>
+            <Btn variant="amber" icon="battle" disabled={busy} onClick={async () => {
+              if (view.intro.available && !await act('intro/start')) return;
+              go('battle', view.expedition ? 'expedition' : null);
+            }}>{view.battle ? 'К текущему бою' : view.expedition ? 'Продолжить экспедицию' : view.intro.available ? 'Первый выезд' : 'Выбрать операцию'}<Icon name="arrow" size={17} /></Btn>
             <Btn variant="ghost" icon="hangar" onClick={() => go('hangar')}>Ангар</Btn>
           </div>
         </div>

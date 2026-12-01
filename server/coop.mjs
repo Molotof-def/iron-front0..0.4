@@ -22,7 +22,39 @@ function startMatch(row, host, guest, now) {
     B.makeEnemyUnit(D.TANK_BY_ID.if_0_4, 1, 'skirmisher', { ...mission, diff: threat }),
     B.makeEnemyUnit(D.TANK_BY_ID.if_5_3, 1, 'boss', { ...mission, diff: threat }),
   ];
-  return B.createBattle({ id: row.id, mission, squad, enemies, now, freeRepairs: 1, repairPct: 0 });
+  const battle = B.createBattle({ id: row.id, mission, squad, enemies, now, freeRepairs: 1, repairPct: 0 });
+  battle.contributions = [{ damage: 0, task: false, benefit: 0 }, { damage: 0, task: false, benefit: 0 }];
+  return battle;
+}
+
+export function applyCoopTurn(battle, turn, move, rng = Math.random) {
+  const special = move === 'restore_power' || move === 'link_relay';
+  const wanted = turn === 0 ? 'restore_power' : 'link_relay';
+  if (!special && !actions.has(move)) deny(400, 'Неизвестная команда.');
+  const result = battle.contributions?.[turn];
+  if (special && (!result || result.task || move !== wanted)) deny(409, 'Эта задача сейчас недоступна.');
+  if (battle.squad[turn].hp > 0) battle.active = turn;
+  const previous = battle.enemies.reduce((sum, enemy) => sum + enemy.hp, 0);
+  const round = B.playRound(battle, special ? 'guard' : move, rng);
+  if (!round.ok) deny(400, round.message);
+  if (result) result.damage += Math.max(0, previous - battle.enemies.reduce((sum, enemy) => sum + enemy.hp, 0));
+  if (!special) return;
+  result.task = true;
+  if (move === 'restore_power') {
+    for (const unit of battle.squad) {
+      if (!unit.hp) continue;
+      const charge = Math.min(B.MAX_ENERGY - unit.energy, 1);
+      unit.energy += charge;
+      result.benefit += charge;
+    }
+  } else {
+    const ally = battle.squad[0].hp ? battle.squad[0] : battle.squad[1];
+    if (ally.hp) {
+      result.benefit = Math.min(20, ally.maxHp - ally.hp);
+      ally.hp += result.benefit;
+    }
+  }
+  B.pushLog(battle, move === 'restore_power' ? 'Питание восстановлено. Исправные машины получили дополнительный заряд.' : 'Связь установлена. Ремонтный дрон направлен к союзной машине.');
 }
 
 export function createCoop({ pool, store, transaction, resolvePlayer }) {
@@ -101,11 +133,8 @@ export function createCoop({ pool, store, transaction, resolvePlayer }) {
         if (body.version !== row.version) deny(409, 'Ход уже изменился. Обновите матч.');
         const turn = row.battle.turn % 2;
         if ((turn ? row.guest : row.host) !== user.id) deny(403, 'Сейчас ход друга.');
-        if (!actions.has(body.move)) deny(400, 'Неизвестная команда.');
         const b = row.battle;
-        if (b.squad[turn].hp > 0) b.active = turn;
-        const result = B.playRound(b, body.move);
-        if (!result.ok) deny(400, result.message);
+        applyCoopTurn(b, turn, body.move);
         row.status = b.status === 'won' || b.status === 'lost' ? b.status : 'active';
         if (row.status !== 'active') await client.query(`INSERT INTO iron_events(telegram_id,action,payload)
           VALUES ($1,'match_complete',$2)`, [row.host, { mode: 'coop', tanks: b.squad.map((unit) => unit.tankId) }]);

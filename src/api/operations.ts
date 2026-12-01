@@ -22,7 +22,7 @@ export interface Audit { actor: string; action: string; created_at: string; deta
 export interface CoopMatch {
   id: string; nickname: string; outgoing: boolean; claimed: boolean; version: number; yours: boolean;
   status: 'pending' | 'active' | 'won' | 'lost' | 'closed';
-  battle: { turn: number; squad: BattleUnit[]; enemies: BattleUnit[]; foe: number; log: string[] } | null;
+  battle: { contributions?: { damage: number; task: boolean; benefit: number }[]; turn: number; squad: BattleUnit[]; enemies: BattleUnit[]; foe: number; log: string[] } | null;
 }
 
 type ClanDesk = { incoming: { id: string; nickname: string; level: number }[]; outgoing: { id: string; name: string; tag: string }[] };

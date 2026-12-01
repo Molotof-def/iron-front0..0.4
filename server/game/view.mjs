@@ -1,3 +1,4 @@
+import { EXPEDITION, matchesRoute } from './expedition.mjs';
 // Представление состояния для клиента: только производные и безопасные данные.
 import * as D from './data.mjs';
 import * as E from './engine.mjs';
@@ -26,7 +27,7 @@ export function buildConfig() {
     achievements: D.ACHIEVEMENTS.map((a) => a.secret
       ? { id: a.id, name: 'Секретное достижение', desc: 'Условие откроется после выполнения.', goal: 1, reward: {}, secret: true }
       : { id: a.id, name: a.name, desc: a.desc, goal: a.goal, reward: a.reward }),
-    resources: D.RESOURCES, supplies: D.SUPPLIES,
+    expedition: EXPEDITION, resources: D.RESOURCES, supplies: D.SUPPLIES,
     levelGrowth: D.LEVEL_GROWTH,
     tutorial: D.TUTORIAL.map((t) => ({ id: t.id, title: t.title, text: t.text, screen: t.screen, reward: t.reward })),
     dailyBonus: D.DAILY_BONUS,
@@ -81,7 +82,7 @@ function battleView(b) {
   if (!b) return null;
   const unit = (u) => ({ tankId: u.tankId, name: u.name, cls: u.cls, role: u.role, hp: u.hp, maxHp: u.maxHp, attack: u.attack, armor: u.armor, mobility: u.mobility, energy: u.energy, shield: u.shield > 0, aim: u.aim });
   return {
-    id: b.id, missionId: b.missionId, title: b.title, pvp: b.pvp, raid: b.raid, status: b.status, turn: b.turn, turnLimit: b.turnLimit, arena: b.arena, weather: b.weather,
+    id: b.id, missionId: b.missionId, intro: Boolean(b.intro), expedition: Boolean(b.expedition), title: b.title, pvp: b.pvp, raid: b.raid, status: b.status, turn: b.turn, turnLimit: b.turnLimit, arena: b.arena, weather: b.weather,
     squad: b.squad.map(unit), active: b.active, enemies: b.enemies.map(unit), foe: b.foe, freeRepairs: b.freeRepairs,
     log: b.log.slice(-14), reward: b.reward, claimed: b.claimed,
   };
@@ -179,6 +180,13 @@ export function buildView(state, now, opts = {}) {
   return {
     profileStyle: { ...D.PROFILE_DEFAULT, ...state.profileStyle },
     profileUnlocks: Object.fromEntries(Object.entries(D.PROFILE_DEFAULT).map(([k, id]) => [k, [id, ...(state.profileUnlocks?.[k] || [])]])),
+    intro: { available: !state.stats.battles && !state.introCompleted && !state.battle && !state.expedition, done: Boolean(state.introCompleted) },
+    expeditionRewardAvailable: state.expeditionRewardDay !== E.dayKey(now),
+    expedition: state.expedition ? {
+      ...state.expedition,
+      openRoutes: EXPEDITION.routes.filter((route) => state.expedition.squad.some((id, index) =>
+        (state.expedition.condition?.[index]?.hp ?? 1) > 0 && matchesRoute(route, D.TANK_BY_ID[id]))).map((route) => route.id),
+    } : null,
     matchHistory: state.matchHistory || [], serverTime: now, timeScale: ts, nickname: state.nickname,
     commander: { level, rank: D.rankFor(level), xp: state.xp, xpBase, xpNext: level >= D.MAX_COMMANDER_LEVEL ? xpBase : xpNext },
     resources, caps, supplies: state.supplies?.day === E.dayKey(now) ? state.supplies.counts : {}, rates: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Math.round(v * 10) / 10])),

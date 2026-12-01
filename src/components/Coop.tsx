@@ -43,6 +43,11 @@ export function CoopBoard() {
     finally { epoch.current += 1; setPending(false); }
   };
   const b = match?.battle;
+  const ownIndex = match?.outgoing ? 0 : 1;
+  const tasks = [
+    { move: 'restore_power', label: 'Восстановить питание', desc: 'Один раз за матч. Исправные машины получают по одному заряду.' },
+    { move: 'link_relay', label: 'Связаться с ретранслятором', desc: 'Один раз за матч. Дрон восстанавливает до 20 прочности союзной машины.' },
+  ];
   const front = b && (b.squad[b.turn % 2].hp > 0 ? b.squad[b.turn % 2] : b.squad.find((unit) => unit.hp > 0));
   return <div className="screen">
     <Panel title="Операция «Ретранслятор»" icon="profile">
@@ -72,6 +77,15 @@ export function CoopBoard() {
           <small>{unit.hp}/{unit.maxHp} · заряд {unit.energy}</small>
         </div>)}
       </div>
+      {b.contributions && <section className="relay-tasks" aria-label="Задачи игроков">
+        {b.contributions.map((entry, index) => <div key={index}>
+          <div><small>{index === ownIndex ? 'Ты' : match.nickname}</small><b>{tasks[index].label}</b></div>
+          <p>{entry.task ? 'Выполнено' : tasks[index].desc}</p>
+          {match.status !== 'active' && <p className="muted small">Урон по дронам: {entry.damage} · {index === 0 ? 'Добавлено зарядов' : 'Восстановлено прочности'}: {entry.benefit}</p>}
+          {match.status === 'active' && index === ownIndex && !entry.task &&
+            <Btn variant="primary" disabled={pending || !match.yours} onClick={() => send('move', { version: match.version, move: tasks[index].move })}>{tasks[index].label}</Btn>}
+        </div>)}
+      </section>}
       {match.status === 'active' && <div className="friend-actions">
         {commands.map(([id, name, energy]) => <Btn key={id} disabled={pending || !match.yours || !front || front.energy < energy || (id === 'repair' && front.hp >= front.maxHp)}
           onClick={() => send('move', { version: match.version, move: id })}>{name}</Btn>)}
