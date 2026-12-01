@@ -1,0 +1,88 @@
+.theme-control {
+  display: inline-flex; gap: 7px; align-items: center; justify-content: center;
+  min-height: 40px; padding: 5px 10px; white-space: nowrap; border-radius: 8px;
+  color: var(--text); background: var(--panel); border: 1px solid var(--line2); font-size: 13px;
+}
+.theme-control svg { color: var(--olive); flex: none; }
+.theme-control:hover { background: var(--panel2); }
+.front-top .theme-control { margin-inline-start: auto; }
+.front-top .resbar { margin-inline-start: 0; }
+.front-top { column-gap: 12px; }
+.front-top .front-location { margin-inline-end: auto; }
+.front-brand b { letter-spacing: .075em; }
+.replay-title p { color: var(--muted); margin-top: 4px; }
+.replay-navigation { display: flex; align-items: center; gap: 8px; padding-block: 13px; }
+.replay-navigation label { flex: 1; min-width: 46px; text-align: center; font-size: 12px; color: var(--muted); }
+.replay-navigation input { width: 100%; display: block; min-height: 26px; accent-color: var(--olive); }
+.replay-forces { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 12px 0; border-block: 1px solid var(--line); }
+.replay-forces li { display: grid; gap: 4px; padding: 6px 0; }
+.replay-forces small { color: var(--muted); }
+.replay-notes { display: grid; gap: 3px; margin-top: 8px; }
+.replay-notes li { padding: 5px 0; border-bottom: 1px solid var(--line); color: var(--muted); }
+.match-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+@media (max-width: 1023px) {
+  .front-top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
+  .front-top .resbar { grid-column: 1 / -1; }
+  .front-top .theme-control span { display: none; }
+  .front-top .theme-control { min-width: 42px; }
+}
+@media (max-width: 380px) {
+  .replay-navigation .btn { padding-inline: 8px; }
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #edf2f7; --bg2: #e7eef5; --panel: #f8fbff; --panel2: #e9f1f8;
+  --line: #c6d3e1; --line2: #a4b7c9;
+  --text: #17283b; --muted: #465e73;
+  --olive: #12607a; --olive-d: #d3e7ed;
+  --amber: #9e421d; --amber-d: #b97654;
+  --red: #a03336; --steel: #42718a;
+  scrollbar-color: #8098ae var(--bg);
+}
+[data-theme='light'] ::selection { background: #dce8f8; color: #17283b; }
+[data-theme='light'] :is(.sidebar,.bottomnav,.front-top,.modal,.tut-bar,.tut-bar.ready) { background: var(--panel); }
+[data-theme='light'] .front-brand { color: var(--text); }
+[data-theme='light'] .front-navigation h2 { color: var(--muted); }
+[data-theme='light'] :is(.nav-item.on,.bn-item.on,.tabs .tab.on,.tcard.on,.mrow.on,.sq.on,.brow.on) { color: var(--text); background: #d9e8f4; border-color: #7f9cb6; }
+[data-theme='light'] :is(.tcard,.sq,.brow,.mrow,.lab-node,.showcase,.field input,.field select,.field textarea,.item-btn,.slot,.help-q,.help-a,.tut-body,.tut-steps li.cur,.bonus-days li.got,.queue-box,.blog,.log,.admin-header,.pass-row,.act,.quest,.ach,.base-fold,.expedition-sheet) { background-color: var(--panel); color: var(--text); border-color: var(--line2); }
+[data-theme='light'] .showcase { background-image: repeating-linear-gradient(0deg,#5075931d 0 1px,transparent 1px 24px); }
+[data-theme='light'] :is(.command-deck button,.front-next):hover { background: #dce9f4; }
+[data-theme='light'] .btn-primary { background: #d5eaf1; color: #124255; border-color: #76a3b4; }
+[data-theme='light'] .btn-ghost { background: #eaf1f8; color: var(--text); border-color: var(--line2); }
+[data-theme='light'] .btn-amber, [data-theme='light'] .nbadge { color: #fff; background: #9e421d; border-color: #9e421d; }
+[data-theme='light'] .btn-danger, [data-theme='light'] .problem { background: #fbebea; color: #852d35; border-color: #d5a3a7; }
+[data-theme='light'] .ok-note { background: #e0eff2; color: #155365; }
+[data-theme='light'] .command-hero, [data-theme='light'] .expedition-heading { color: #f4f8ff; }
+[data-theme='light'] .command-actions .btn-ghost { background: #172639; color: #eef5fe; border-color: #7790a9; }
+[data-theme='light'] .expedition-track li[aria-current] span { color: #fff; }
+[data-theme='light'] .bar { background: #dce8f3; }
+[data-theme='light'] .tut-bar, [data-theme='light'] .tut-bar.ready { box-shadow: 0 6px 18px #20426526; }
+[data-theme='light'] .tut-badge, [data-theme='light'] .cur .ts-ico { background: #9e421d; color: #fff; }
+[data-theme='light'] .tut-body p { color: var(--muted); }
+[data-theme='light'] .laboratory { --lab-border: #b6c7d9; --lab-paper: #e3edf6; --lab-grid: #7195b12c; --lab-ink: #17283b; }
+[data-theme='light'] :is(.lab-node[aria-pressed=true],.lab-plan-steps .next) { background: #f6e8df; border-color: #b66b4c; }
+[data-theme='light'] .lab-insignia { background: #dbeaf3; }
+[data-theme='light'] .tank-art { filter: drop-shadow(0 1px 1px #15273a30); }
+[data-theme='light'] .scene-bg { fill: #deebf6; }
+[data-theme='light'] .grid-line { stroke: #b9cddd; }
+[data-theme='light'] .plot .b-main { fill: #a8c5da; stroke: #4a7795; }
+[data-theme='light'] .plot .b-inner { fill: #cbddeb; stroke: #53738b; }
+[data-theme='light'] .plot .b-empty { fill: #e3edf5; stroke: #7a9ab2; }
+[data-theme='light'] .plot .plot-name { fill: #25415a; }
+[data-theme='light'] .boot-mark { color: var(--text); }
+[data-theme='light'] .map-band { color: #f3f8ff; }
+[data-theme='light'] :is(.res-credits,.tier-gold,.tier-bronze) { color: #825018; }
+[data-theme='light'] :is(.res-steel,.tier-silver) { color: #435b72; }
+[data-theme='light'] .res-scrap { color: #80502e; }
+[data-theme='light'] :is(.res-science,.tier-platinum,.chip.r-rare,.chip.r-exclusive) { color: #17637b; }
+[data-theme='light'] .chip.r-epic { color: #684493; }
+[data-theme='light'] .chip.r-uncommon { color: #4a682e; }
+[data-theme='light'] .chip.r-mythic { color: #9c3d37; }
+[data-theme='light'] :is(.ev-win,.ev-reward,.ev-level) span { color: #2e6449; }
+[data-theme='light'] :is(.ev-loss span,.cost li.lack,.dmgnum.neg) { color: var(--red); }
+[data-theme='light'] :is(.env span,.linkbox code,.story) { color: var(--muted); }
+[data-theme='light'] :is(.toast,.help-a) { background: var(--panel); color: var(--text); }
+[data-theme='light'] :is(.done .ts-ico,.bonus-days li.got,.commander .badge,.pass-lvl) { background: #d3e7ed; color: #174e63; }
+[data-theme='light'] .map-track button[aria-pressed=true] .map-pin { color: #fff; }
+[data-theme='light'] :is(.command-hero,.expedition-heading) .btn-amber { background: #ffb18a; border-color: #ffb18a; color: #301a11; }

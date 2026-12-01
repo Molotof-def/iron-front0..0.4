@@ -78,7 +78,11 @@ export interface BattleUnit {
   armor: number; mobility: number; energy: number; shield: boolean; aim: number;
 }
 export interface RewardView extends Cost { xp: number; bonus: boolean; firstClear: boolean; rating?: number; event?: boolean; waves?: number }
+export interface ReplayUnit { name: string; tankId: string; hp: number; maxHp: number; energy: number }
+export interface ReplayFrame { turn: number; action: string | null; wave: number | null; squad: ReplayUnit[]; enemies: ReplayUnit[]; log: string[] }
+export interface BattleReplay { id: string; title: string; frames: ReplayFrame[] }
 export interface BattleView {
+  replayAvailable?: boolean;
   intro?: boolean; expedition?: boolean;
   title: string; raid: { wave: number } | null; pvp: { opponent: { id: string; nickname: string; level: number; rating: number; bot: boolean } } | null;
   id: string; missionId: string; status: 'active' | 'won' | 'lost' | 'retreated'; turn: number; turnLimit: number;
@@ -97,7 +101,7 @@ export interface GameView {
   profileStyle: ProfileStyle; profileUnlocks: Record<ProfileStyleKind, string[]>;
   supplies: Record<string, number>;
   indicators?: { friends: number; invites: number; mail: number } | null;
-  matchHistory: { id: string; title: string; status: string; at: number }[];
+  matchHistory: { id: string; title: string; status: string; at: number; replayAvailable?: boolean }[];
   serverTime: number; timeScale: number; nickname: string;
   commander: { level: number; rank: string; xp: number; xpBase: number; xpNext: number };
   resources: Resources; caps: { steel: number; scrap: number; fuel: number }; rates: Resources;

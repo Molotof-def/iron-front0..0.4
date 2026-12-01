@@ -1,0 +1,64 @@
+:root {
+  --motion-feedback: 130ms;
+  --motion-entrance: 190ms;
+  --motion-dialog: 235ms;
+}
+.dispatch {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 22px);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.dispatch-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 16px; }
+.dispatch-head h2 { font: 760 clamp(23px, 3vw, 30px)/1.1 var(--display); }
+.dispatch-head span, .dispatch-empty { color: var(--muted); font-size: 13px; }
+.dispatch-empty { margin-top: 6px; }
+.dispatch-scale { display: grid; grid-template-columns: repeat(3, 1fr); margin: 15px 91px 2px min(30%, 286px); color: var(--muted); font: 11px/1.3 var(--mono); }
+.dispatch-scale span:nth-child(2) { text-align: center; }
+.dispatch-scale span:last-child { text-align: right; }
+.dispatch-rows li + li { border-top: 1px solid var(--line); }
+.dispatch-rows button { display: grid; grid-template-columns: minmax(0,min(30%, 275px)) minmax(0,1fr) 59px 15px; align-items: center; gap: 9px; width: 100%; min-height: 48px; text-align: left; }
+.dispatch-name { display: flex; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; font-weight: 650; }
+.dispatch-name svg, .dispatch-rows button > svg { flex: none; color: var(--olive); }
+.dispatch-rows small { text-align: right; color: var(--muted); font: 12px var(--mono); }
+.dispatch-track {
+  height: 11px; position: relative; border-inline: 1px solid var(--line2); background: var(--bg2);
+}
+.dispatch-track::after { content: ''; position: absolute; inset: 0 auto 0 50%; border-left: 1px solid var(--line2); }
+.dispatch-track i { display: block; position: relative; z-index: 1; background: var(--olive); height: 100%; opacity: .8; }
+.dispatch-rows li:first-child .dispatch-track i { background: var(--amber); opacity: 1; }
+@media (min-width: 1024px) {
+  .base-grid { grid-template-areas: 'hero hero' 'deck deck' 'dispatch dispatch' 'scene side' 'events side' 'rates side'; }
+  .dispatch { grid-area: dispatch; }
+}
+@media (max-width: 620px) {
+  .dispatch-scale { margin-inline: 0; }
+  .dispatch-rows button { min-height: 54px; grid-template-columns: minmax(0,1fr) auto 15px; gap: 3px 8px; }
+  .dispatch-name { grid-column: 1; }
+  .dispatch-track { grid-column: 1/-1; grid-row: 2; height: 8px; margin-bottom: 5px; }
+  .dispatch-rows small { grid-column: 2; grid-row: 1; }
+}
+@media (hover: hover) {
+  .dispatch-rows button:hover .dispatch-name { color: var(--olive); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.graphics-economy) .content > .front-page-title,
+  html:not(.graphics-economy) .content > .laboratory { animation: interface-arrive var(--motion-entrance) var(--ease-out) both; }
+  html:not(.graphics-economy) .modal-back { animation: backdrop-arrive var(--motion-entrance) ease-out both; }
+  html:not(.graphics-economy) .modal { animation: dialog-arrive var(--motion-dialog) var(--ease-out) both; }
+  html:not(.graphics-economy) .base-fold > button[aria-expanded=true] + div { animation: interface-arrive var(--motion-entrance) var(--ease-out) both; }
+  html:not(.graphics-economy) .dispatch-rows { animation: interface-arrive var(--motion-entrance) var(--ease-out) both; }
+  html:not(.graphics-economy) :is(.bn-item,.nav-item,.theme-control,.lab-node,.tcard,.expedition-route .btn) {
+    transition: background-color var(--motion-feedback) ease, border-color var(--motion-feedback) ease, color var(--motion-feedback) ease, transform var(--motion-feedback) var(--ease-out);
+  }
+  html:not(.graphics-economy) :is(.bn-item,.theme-control,.lab-node,.tcard):active { transform: scale(.98); }
+}
+@keyframes interface-arrive { from { opacity: .7; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes backdrop-arrive { from { opacity: .64; } to { opacity: 1; } }
+@keyframes dialog-arrive { from { opacity: .8; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
+.dispatch-slots { display: flex; flex-wrap: wrap; gap: 5px 16px; border-top: 1px solid var(--line); padding-top: 9px; margin-top: 11px; }
+.dispatch-slots > div { display: flex; gap: 6px; align-items: baseline; font-size: 12px; }
+.dispatch-slots dt { color: var(--muted); }
+.dispatch-slots dd { font-weight: 750; font-variant-numeric: tabular-nums; }

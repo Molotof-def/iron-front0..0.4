@@ -1,5 +1,5 @@
 import { initData } from '../lib/telegram';
-import type { ClanData, GameConfig, GameView, LeaderRow, Opponent, TopRow } from '../types';
+import type { BattleReplay, ClanData, GameConfig, GameView, LeaderRow, Opponent, TopRow } from '../types';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') || '';
 
@@ -39,6 +39,7 @@ export async function request<T>(method: 'GET' | 'POST', path: string, body?: un
 export const requestId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 export const api = {
+  replay: (id: string) => request<{ replay: BattleReplay }>('GET', `/api/game/battle/replay?id=${encodeURIComponent(id)}`).then((r) => r.replay),
   config: () => request<{ config: GameConfig }>('GET', '/api/game/config').then((r) => r.config),
   state: () => request<{ view: GameView }>('GET', '/api/game/state').then((r) => r.view),
   act: (action: string, payload: Record<string, unknown>) =>

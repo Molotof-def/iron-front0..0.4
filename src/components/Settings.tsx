@@ -1,7 +1,7 @@
 import { tg } from '../lib/telegram';
 import { useState } from 'react';
 import { Panel } from './ui';
-import { applySettings, getSettings, saveSettings, sfx } from '../lib/settings';
+import { getSettings, saveSettings, sfx } from '../lib/settings';
 import { useGame } from '../state/GameProvider';
 import type { NotifyTypes } from '../types';
 
@@ -12,7 +12,7 @@ const Switch = ({ on, onChange, label, disabled }: { on: boolean; onChange: (v: 
 /** Настройки интерфейса (хранятся на устройстве). */
 export function SettingsPanel() {
   const [s, setS] = useState(getSettings());
-  const set = (patch: Partial<typeof s>) => { const next = { ...s, ...patch }; setS(next); saveSettings(next); applySettings(); if (patch.sfx) sfx('claim'); };
+  const set = (patch: Partial<typeof s>) => { const next = { ...getSettings(), ...patch }; setS(next); saveSettings(next); if (patch.sfx) sfx('claim'); };
   return (
     <Panel title="Настройки" icon="wrench">
       <div className="toggle-row"><div><b>Звуковые эффекты</b><p className="muted small">Выстрелы, награды, победа.</p></div><Switch on={s.sfx} onChange={(v) => set({ sfx: v })} label="Звуковые эффекты" /></div>

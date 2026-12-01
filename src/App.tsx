@@ -1,4 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
+import { getSettings, saveSettings } from './lib/settings';
 import { tg } from './lib/telegram';
 import { Icon } from './components/Icon';
 import { AwayModal, HelpModal, TutorialBar } from './components/Guide';
@@ -54,7 +55,7 @@ function Shell() {
     <div className="shell" data-screen={screen}>
       <aside className="sidebar" aria-label="Навигация">
         <button className="brand front-brand" onClick={() => navigate('base')} aria-label="IRON FRONT, перейти в штаб">
-          <span className="front-mark"><i /><i /><i /></span><b>IRON FRONT</b>
+          <b>IRON FRONT</b>
         </button>
         <nav className="front-navigation" aria-label="Разделы игры">
           {SECTIONS.map((section) => <section key={section.title}>
@@ -78,13 +79,14 @@ function Shell() {
           <div className="front-location"><Icon name={page.icon} size={19} /><b>{page.label}</b></div>
           <div className="topbar-id">
             <button className="front-brand" onClick={() => navigate('base')} aria-label="IRON FRONT, перейти в штаб">
-              <span className="front-mark"><i /><i /><i /></span><b>IRON FRONT</b>
+              <b>IRON FRONT</b>
             </button>
             <button className="front-account" onClick={() => navigate('profile')} aria-label={`Профиль: ${view.nickname}, уровень ${view.commander.level}`}>
               <Icon name="profile" size={18} /><b>{view.commander.level}</b>
             </button>
             <button className="help-top" aria-label="Справка" onClick={() => setDialog('help')}><Icon name="info" size={19} /></button>
           </div>
+          <ThemeButton />
           <ul className="resbar" aria-label="Ресурсы">
             {RES_ORDER.map((key) => <li key={key}>
               <button onClick={() => setDialog('resources')} aria-label={`${RES_LABEL[key]}: ${num(view.resources[key])}`}>
@@ -135,6 +137,14 @@ function Shell() {
       <ToastHost />
     </div>
   );
+}
+
+export function ThemeButton() {
+  const [light, setLight] = useState(() => getSettings().theme === 'light');
+  return <button className="theme-control" aria-label="Светлая тема" aria-pressed={light} title={light ? 'Переключить на тёмную тему' : 'Переключить на светлую тему'}
+    onClick={() => { saveSettings({ ...getSettings(), theme: light ? 'dark' : 'light' }); setLight(!light); }}>
+    <Icon name={light ? 'sun' : 'moon'} size={19} /><span>{light ? 'Светлая' : 'Тёмная'}</span>
+  </button>;
 }
 
 export default function App() {

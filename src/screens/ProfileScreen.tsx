@@ -1,3 +1,4 @@
+import { BattleReplayDialog } from '../components/BattleReplay';
 import { ProfileStylePanel } from '../components/ProfileStyle';
 import { Icon } from '../components/Icon';
 import { FeedbackPanel, MailPanel } from '../components/Mail';
@@ -28,6 +29,7 @@ type PTab = 'cmd' | 'rank' | 'friends' | 'clan' | 'look' | 'set' | 'mail';
 export function ProfileScreen() {
   const { view, config, act, busy, now, markSeen } = useGame();
   const [tab, setTab] = useState<PTab>(() => /^friend_\d+$/.test(tg()?.initDataUnsafe?.start_param || '') ? 'friends' : 'cmd');
+  const [replayId, setReplayId] = useState<string>();
   const [name, setName] = useState(view.nickname);
   const [board, setBoard] = useState<{ top: LeaderRow[]; rank: number | null } | null>(null);
   useEffect(() => { void api.leaderboard().then(setBoard).catch(() => setBoard(null)); }, [view.commander.xp]);
@@ -90,9 +92,12 @@ export function ProfileScreen() {
         {view.matchHistory.length === 0 && <p className="muted">Здесь появятся матчи, завершённые после обновления.</p>}
         <ul className="events">{view.matchHistory.map((match) => <li key={match.id}>
           <div><b>{match.title}</b><small className="muted"> · {({ won: 'Победа', lost: 'Поражение', retreated: 'Отступление' } as Record<string, string>)[match.status]}</small></div>
-          <time>{timeAgo(match.at, now())}</time>
+          <div className="match-entry-actions"><time>{timeAgo(match.at, now())}</time>
+            {match.replayAvailable && <Btn variant="ghost" icon="clock" onClick={() => setReplayId(match.id)}>Чёрный ящик</Btn>}
+          </div>
         </li>)}</ul>
       </Panel>
+      {replayId && <BattleReplayDialog key={replayId} id={replayId} onClose={() => setReplayId(undefined)} />}
       <Panel title="История событий" icon="bell">
         <ul className="events">{view.events.map((e) => <li key={e.id} className={`ev ev-${e.kind}`}><span>{e.text}</span><time>{timeAgo(e.t, now())}</time></li>)}</ul>
       </Panel>

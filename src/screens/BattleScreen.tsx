@@ -1,3 +1,4 @@
+import { BattleReplayDialog } from '../components/BattleReplay';
 import { ExpeditionBoard } from '../components/Expedition';
 import { useNav } from '../state/nav';
 import { operations } from '../api/operations';
@@ -377,6 +378,7 @@ function BattleArena({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
 function Result({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
   const { view, act, busy } = useGame();
   const [share, setShare] = useState(false);
+  const [replay, setReplay] = useState(false);
   const { go } = useNav();
   const b = view.battle!;
   const r = b.reward;
@@ -401,6 +403,8 @@ function Result({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
         if (b.intro) go('base');
         if (b.expedition) onExpeditionEnd(); }}>{checkpoint ? 'Продолжить экспедицию' : b.expedition && !r?.xp ? 'Завершить экспедицию' : b.intro && !r?.xp ? 'Вернуться в штаб' : 'Забрать награду'}</Btn>
       {b.status === 'won' && <Btn variant="ghost" block icon="arrow" onClick={() => setShare(true)}>Поделиться победой</Btn>}
+      {b.replayAvailable && <Btn variant="ghost" block icon="clock" onClick={() => setReplay(true)}>Чёрный ящик</Btn>}
+      {replay && <BattleReplayDialog id={b.id} onClose={() => setReplay(false)} />}
       <ShareCard battle={b} open={share} onClose={() => setShare(false)} />
     </div>
   );

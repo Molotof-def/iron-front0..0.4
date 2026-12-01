@@ -26,7 +26,13 @@ export function setupTelegram(): void {
     }
   };
   try { w.onEvent?.('contentSafeAreaChanged', applyInsets); applyInsets(); } catch { /* старые клиенты */ }
-  try { w.ready(); w.expand(); w.disableVerticalSwipes?.(); w.setHeaderColor?.('#101722'); w.setBackgroundColor?.('#101722'); } catch { /* старые клиенты */ }
+  try { w.ready(); w.expand(); w.disableVerticalSwipes?.(); syncTelegramTheme(); } catch { /* старые клиенты */ }
+}
+export function syncTelegramTheme(): void {
+  const color = document.documentElement.dataset.theme === 'light' ? '#f8fbff' : '#101722';
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color);
+  try { tg()?.setHeaderColor?.(color); } catch { /* старые клиенты */ }
+  try { tg()?.setBackgroundColor?.(color); } catch { /* старые клиенты */ }
 }
 type Kind = 'tap' | 'success' | 'error' | 'select';
 export function haptic(kind: Kind): void {

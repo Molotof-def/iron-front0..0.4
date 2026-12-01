@@ -33,9 +33,6 @@ html { scrollbar-color: #506079 var(--bg); }
 .sidebar { background: #101925; }
 .front-brand { display: flex; align-items: center; gap: 9px; color: #f4f8ff; flex: none; text-align: left; }
 .front-brand b { font: 850 21px/1 var(--display); letter-spacing: .10em; }
-.front-mark { display: inline-flex; gap: 3px; align-items: center; justify-content: center; width: 31px; height: 31px; border: 1px solid #ff9a6860; border-radius: 6px; background: #241e24; }
-.front-mark i { width: 4px; height: 14px; transform: skew(-23deg); background: var(--amber); }
-.front-mark i:first-child, .front-mark i:last-child { height: 9px; }
 .front-navigation { gap: 19px !important; }
 .front-navigation section { display: grid; gap: 3px; }
 .front-navigation h2 { font-size: 11px; color: #a1b3c9; margin: 0 11px 6px; text-transform: uppercase; letter-spacing: .11em; }

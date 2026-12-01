@@ -1,7 +1,9 @@
+import { syncTelegramTheme } from './telegram';
+
 // Локальные настройки интерфейса: звук, музыка, крупный шрифт. Хранятся только на устройстве.
-export interface Settings { sfx: boolean; music: boolean; large: boolean; economy: boolean }
+export interface Settings { sfx: boolean; music: boolean; large: boolean; economy: boolean; theme: 'dark' | 'light' }
 const KEY = 'ironfront.settings';
-const DEFAULTS: Settings = { sfx: true, music: false, large: false, economy: false };
+const DEFAULTS: Settings = { sfx: true, music: false, large: false, economy: false, theme: 'dark' };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Settings>) }; } catch { return { ...DEFAULTS }; }
@@ -14,6 +16,8 @@ export function saveSettings(next: Settings): void {
   applySettings();
 }
 export function applySettings(): void {
+  document.documentElement.dataset.theme = current.theme === 'light' ? 'light' : 'dark';
+  syncTelegramTheme();
   document.documentElement.classList.toggle('fs-large', current.large);
   document.documentElement.classList.toggle('graphics-economy', current.economy);
   if (current.music) startMusic(); else stopMusic();

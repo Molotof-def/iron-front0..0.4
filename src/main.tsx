@@ -7,7 +7,9 @@ import './index.css';
 import './styles/app.css';
 import './styles/laboratory.css';
 import './styles/front.css';
+import './styles/theme.css';
+import './styles/motion.css';
 
-setupTelegram();
 applySettings();
+setupTelegram();
 ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><App /></React.StrictMode>);

@@ -1,10 +1,11 @@
+import { DispatchDesk } from '../components/DispatchDesk';
 import type { ReactNode } from 'react';
 import { Supply } from '../components/Supply';
 import { useMemo, useState } from 'react';
 import { BaseScene } from '../components/BaseScene';
 import { DailyBonusPanel, TutorialPanel } from '../components/Guide';
 import { Icon } from '../components/Icon';
-import { Bar, Btn, Panel, TimerBar } from '../components/ui';
+import { Bar, Btn, Panel } from '../components/ui';
 import { useGame } from '../state/GameProvider';
 import { useNav } from '../state/nav';
 import { num, timeAgo } from '../lib/format';
@@ -69,6 +70,12 @@ export function BaseScreen() {
         <button onClick={() => setSupplies(true)}><Icon name="steel" size={21} /><span><b>Снабжение</b><small>Обмен ресурсов</small></span><Icon name="arrow" size={15} /></button>
       </nav>
 
+      <DispatchDesk jobs={active} now={now()} slots={[
+        { title: 'Строительство', active: view.buildQueue.length, total: view.base.buildSlots },
+        { title: 'Производство', active: view.produceQueue.length, total: view.base.productionSlots },
+        { title: 'Исследования', active: view.researchQueue.length, total: view.base.researchSlots },
+      ]} />
+
       <Panel title="Территория базы" icon="base" className="scene-panel" right={<span className="muted small">Нажмите на здание</span>}>
         <BaseScene buildings={view.buildings} names={names} selected={null} onSelect={(id) => go('build', id)} />
       </Panel>
@@ -80,19 +87,6 @@ export function BaseScreen() {
           <div className="front-xp"><span>{view.commander.rank} · ур. {view.commander.level}</span><small>{num(view.commander.xp - view.commander.xpBase)} / {num(xpMax)} опыта</small></div>
           <Bar value={xpPct} max={xpMax} tone="olive" label="Опыт командира" />
         </section>
-        <BaseFold title="Очереди" icon="clock" count={active.length} initial={active.length > 0}>
-          {active.length === 0 && <p className="muted">Все очереди свободны. Запустите строительство, исследование или производство.</p>}
-          <ul className="jobs">
-            {active.map((a) => (
-              <li key={a.key}>
-                <button className="job" onClick={a.go}><Icon name={a.icon} size={16} /><span>{a.title}</span></button>
-                <TimerBar startedAt={a.q.startedAt} endsAt={a.q.endsAt} label={a.title} />
-              </li>
-            ))}
-          </ul>
-          <p className="muted small slots">Очереди: строительство {view.buildQueue.length}/{view.base.buildSlots} · производство {view.produceQueue.length}/{view.base.productionSlots} · исследования {view.researchQueue.length}/{view.base.researchSlots}</p>
-        </BaseFold>
-
         <BaseFold title="Что делать дальше" icon="flag">
           <ul className="hints">{hints.slice(0, 4).map((h) => <li key={h.text}><button onClick={h.to}><Icon name={h.icon} size={16} /><span>{h.text}</span><Icon name="arrow" size={14} /></button></li>)}</ul>
         </BaseFold>
