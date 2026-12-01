@@ -1,17 +1,18 @@
+import { tournamentMission } from './tournament.mjs';
 // HTTP-маршруты игры: /api/game/*. Вся логика — в game/engine.mjs.
 import * as D from './game/data.mjs';
 import * as E from './game/engine.mjs';
 import { buildConfig, buildView } from './game/view.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-const AUDITED = new Set(['raid/start', 'campaign/claim', 'clan/war-claim', 'tank/module', 'item/craft', 'pvp/start', 'pvp/season-claim', 'pvp/defense', 'pass/claim', 'clan/claim', 'tank/skill', 'tank/respec', 'cosmetic/equip', 'referral/claim', 'weekly/claim', 'profile/notify', 'build/start', 'build/cancel', 'tank/produce', 'tank/produce-cancel', 'tank/upgrade', 'research/start',
+const AUDITED = new Set(['supply/buy', 'raid/start', 'campaign/claim', 'clan/war-claim', 'tank/module', 'item/craft', 'pvp/start', 'pvp/season-claim', 'pvp/defense', 'pass/claim', 'clan/claim', 'tank/skill', 'tank/respec', 'cosmetic/equip', 'referral/claim', 'weekly/claim', 'profile/notify', 'build/start', 'build/cancel', 'tank/produce', 'tank/produce-cancel', 'tank/upgrade', 'research/start',
   'research/cancel', 'battle/start', 'battle/claim', 'quest/claim', 'achievement/claim', 'profile/nickname']);
 
 export function summarize(state) {
   return { nickname: state.nickname, xp: state.xp, level: E.commanderLevel(state), wins: state.stats.wins, nextEventAt: E.nextEventAt(state), notifyEnabled: Boolean(state.notify?.enabled), rating: state.pvp?.rating ?? 1000, hasDefense: (state.pvp?.defense?.length ?? 0) > 0, clanPoints: state.clan?.points ?? 0, clanWeek: state.clan?.week ?? -1, clanPrevPoints: state.clan?.prevPoints ?? 0, clanPrevWeek: state.clan?.prevWeek ?? -1, raidBest: state.raid?.best ?? 0 };
 }
 
-export function createGameApi({ store, authenticate, limiter, timeScale = 1, clock = Date.now, rng = Math.random, log = console, botUsername = () => null, adminToken = '', getErrors = () => [] }) {
+export function createGameApi({ store, authenticate, limiter, timeScale = 1, clock = Date.now, rng = Math.random, log = console, botUsername = () => null, adminToken = '', getErrors = () => [], guard = async () => {}, indicators = async () => null }) {
   const config = buildConfig();
   const configJson = JSON.stringify({ ok: true, config });
   const etag = `"${createHash('sha1').update(configJson).digest('hex').slice(0, 16)}"`;
@@ -42,9 +43,9 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
       war = { liveRank: live >= 0 ? live + 1 : null, clans: standings.length, prev: prev && { rank: prev.rank, pts: prev.pts, clans: prev.clans, band: D.warBand(prev.rank).name, reward: D.warBand(prev.rank).reward } };
     }
     const clan = info && {
-      war,
+      war, description: info.description, emblem: info.emblem, approval: info.approval,
       id: info.id, name: info.name, tag: info.tag, total: info.total, goal: D.clanGoal(info.members.length), maxMembers: D.CLAN.maxMembers,
-      members: info.members.map((m) => ({ nickname: m.nickname, level: m.level, points: m.points, leader: m.id === info.leader, me: m.id === userId })),
+      members: info.members.map((m) => ({ nickname: m.nickname, level: m.level, points: m.points, gameId: m.gameId, officer: m.officer, leader: m.id === info.leader, me: m.id === userId })),
       weekEndsAt: D.weekEndsAt(now),
     };
     return { clan, list };
@@ -84,6 +85,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
     const referralLink = bot && Number(user.id) > 0 ? `https://t.me/${bot}?start=ref_${user.id}` : null;
 
     try {
+      await guard(user);
       if (route === 'state' && req.method === 'GET') {
         const [stats, by] = await Promise.all([safe(() => store.referralStats(user.id), { invited: 0, qualified: 0 }), safe(() => store.referralOf(user.id), null)]);
         const view = await store.transact(user.id, profile, async (state) => {
@@ -94,6 +96,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
           E.markEventsSeen(next);
           return { state: next, result: buildView(next, now, { timeScale, referral: stats, referralLink }) };
         });
+        view.indicators = await safe(() => indicators(user.id), null);
         return { status: 200, body: { ok: true, view } };
       }
       if (route === 'pvp/opponents' && req.method === 'GET') {
@@ -129,6 +132,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
         const now = clock();
         const level = await store.transact(user.id, profile, async (state) => ({ result: E.commanderLevel(state) }));
         if (level < D.CLAN.minLevel) return { status: 400, body: { error: 'commander_level', message: `Кланы доступны с ${D.CLAN.minLevel} уровня командира.` } };
+        let requested = false;
         if (route === 'clan-create') {
           const name = String(body.name ?? '').replace(/\s+/g, ' ').trim(); const tag = String(body.tag ?? '').trim();
           if (!/^[\p{L}\p{N} _.-]+$/u.test(name) || name.length < D.CLAN.minName || name.length > D.CLAN.maxName) return { status: 400, body: { error: 'bad_name', message: `Название клана: ${D.CLAN.minName}–${D.CLAN.maxName} символов, буквы, цифры, пробел, _ . -` } };
@@ -136,12 +140,12 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
           await store.clanCreate(user.id, name, tag);
         } else if (route === 'clan-join') {
           if (!/^\d{1,15}$/.test(String(body.clanId ?? ''))) return { status: 400, body: { error: 'bad_request', message: 'Некорректный клан.' } };
-          await store.clanJoin(user.id, String(body.clanId), D.CLAN.maxMembers);
+          requested = await store.clanJoin(user.id, String(body.clanId), D.CLAN.maxMembers) === 'requested';
         } else if (route === 'clan-leave') {
           await store.clanLeave(user.id);
         } else return { status: 404, body: { error: 'not_found', message: 'Неизвестный маршрут.' } };
         log.log(`[game] ${route}`);
-        return { status: 200, body: { ok: true, ...(await clanView(user.id, '', now)), minLevel: D.CLAN.minLevel } };
+        return { status: 200, body: { ok: true, ...(await clanView(user.id, '', now)), requested, minLevel: D.CLAN.minLevel } };
       }
       if (req.method === 'POST') {
         const action = route;
@@ -162,8 +166,19 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
           const now = clock();
           const next = E.perform(state, action, body, { now, rng, timeScale, requestId: body.requestId, referral: stats, opponent, clan, clanWar });
           const audit = AUDITED.has(action) ? [{ action, payload: auditPayload(action, body) }] : [];
+          if (state.battle?.status === 'active' && next.battle && next.battle.status !== 'active') {
+            const b = next.battle;
+            if (b.status === 'won' && b.missionId === tournamentMission(now)) {
+              audit.push({ action: 'tournament_win', payload: { mission: b.missionId, turns: b.turn } });
+            }
+            audit.push({ action: 'match_complete', payload: {
+              mode: b.raid ? 'raid' : b.pvp ? 'duel' : b.missionId === 'simulator' ? 'training' : D.MISSION_BY_ID[b.missionId]?.type || 'operation',
+              tanks: b.squad.map((unit) => unit.tankId),
+            } });
+          }
           return { state: next, audit, result: buildView(next, now, { timeScale, referral: stats, referralLink }) };
         });
+        view.indicators = await safe(() => indicators(user.id), null);
         log.log(`[game] ${action} user=${user.id.length > 3 ? `…${user.id.slice(-3)}` : user.id}`);
         return { status: 200, body: { ok: true, view } };
       }
@@ -177,7 +192,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
 /** В журнал попадают только идентификаторы объектов: никаких токенов, initData и текстов пользователя. */
 function auditPayload(action, body) {
   const pick = {};
-  for (const k of ['buildingId', 'tankId', 'techId', 'missionId', 'questId', 'achievementId', 'queueId', 'battleId']) {
+  for (const k of ['buildingId', 'tankId', 'techId', 'missionId', 'questId', 'achievementId', 'queueId', 'battleId', 'offerId']) {
     if (typeof body[k] === 'string') pick[k] = body[k].slice(0, 40);
   }
   if (Array.isArray(body.squad)) pick.squad = body.squad.filter((x) => typeof x === 'string').slice(0, 5).map((x) => x.slice(0, 24));

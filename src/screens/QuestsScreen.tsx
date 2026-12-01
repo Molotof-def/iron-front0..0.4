@@ -17,18 +17,35 @@ function Reward({ r }: { r: Cost & { xp?: number } }) {
   );
 }
 
-type QTab = 'daily' | 'pass' | 'event';
+type QTab = 'daily' | 'pass' | 'event' | 'calendar';
 
 export function QuestsScreen() {
   const { view, config, act, busy, now } = useGame();
+  const [page, setPage] = useState(0);
   const [tab, setTab] = useState<QTab>('daily');
+  const details = new Map(view.achievements.map((row) => [row.id, row]));
+  const achievements = config.achievements.map((item) => {
+    const current = details.get(item.id)!;
+    return { ...item, ...current.revealed, current };
+  }).sort((a, b) => Number(b.current.value >= b.goal && !b.current.claimed) - Number(a.current.value >= a.goal && !a.current.claimed));
+  const lastPage = Math.max(0, Math.ceil(achievements.length / 14) - 1);
   const passReady = view.pass.level - view.pass.claimed.length;
   const left = Math.max(0, (view.questsResetAt - now()) / 1000);
   return (
     <div className="screen">
       <Tabs<QTab> value={tab} onChange={setTab} tabs={[
-        { id: 'daily', label: 'Задания', icon: 'quests' }, { id: 'pass', label: 'Пропуск', icon: 'star', badge: passReady > 0 ? passReady : null }, { id: 'event', label: 'Событие', icon: 'flag' },
+        { id: 'daily', label: 'Задания', icon: 'quests' }, { id: 'pass', label: 'Пропуск', icon: 'star', badge: passReady > 0 ? passReady : null }, { id: 'event', label: 'Событие', icon: 'flag' }, { id: 'calendar', label: 'Календарь', icon: 'clock' },
       ]} />
+      {tab === 'calendar' && <Panel title="Календарь событий" icon="clock">
+        <p className="muted small">Расписание в вашем часовом поясе.</p>
+        <ol className="calendar-list">{[
+          [view.questsResetAt, 'Новые ежедневные задания'],
+          [view.weekly.endsAt, 'Ротация события и недельной цели'],
+          [view.weekly.endsAt, 'Следующий турнир и совместная награда недели'],
+          [view.pass.endsAt, `Завершение · ${view.pass.seasonTitle}`],
+        ].sort((a, b) => Number(a[0]) - Number(b[0])).map(([time, title]) =>
+          <li key={title}><b>{title}</b><time dateTime={new Date(time).toISOString()}>{new Date(time).toLocaleString('ru-RU')}</time></li>)}</ol>
+      </Panel>}
       {tab === 'pass' && <PassPanel />}
       {tab === 'event' && <div className="quests-grid"><WeeklyPanel /></div>}
       {tab === 'daily' && <div className="quests-grid">
@@ -53,18 +70,24 @@ export function QuestsScreen() {
 
       <Panel title="Достижения" icon="trophy" right={<span className="muted small">{view.achievements.filter((a) => a.claimed).length}/{config.achievements.length}</span>}>
         <ul className="alist">
-          {config.achievements.map((a) => {
-            const st = view.achievements.find((x) => x.id === a.id)!;
+          {achievements.slice(page * 14, (page + 1) * 14).map((a) => {
+            const st = a.current;
             const done = st.value >= a.goal;
+            if (a.secret && !st.revealed) return <li key={a.id} className="ach"><div className="a-ico"><Icon name="lock" size={18} /></div><div className="a-main"><b>{a.name}</b><span className="muted small">{a.desc}</span></div></li>;
             return (
               <li key={a.id} className={`ach ${st.claimed ? 'claimed' : done ? 'ready' : ''}`}>
                 <div className="a-ico"><Icon name={st.claimed ? 'check' : 'trophy'} size={18} /></div>
                 <div className="a-main"><b>{a.name}</b><span className="muted small">{a.desc}</span><Bar value={st.value} max={a.goal} tone={done ? 'amber' : 'steel'} label={a.name} /><span className="muted small">{Math.min(st.value, a.goal)}/{a.goal}</span></div>
-                <div className="a-side"><Reward r={a.reward} /><Btn variant={done && !st.claimed ? 'amber' : 'ghost'} disabled={busy || !done || st.claimed} onClick={() => act('achievement/claim', { achievementId: a.id }, `Достижение «${a.name}» получено`)}>{st.claimed ? 'Получено' : done ? 'Забрать' : '…'}</Btn></div>
+                <div className="a-side"><Reward r={a.reward} /><Btn variant={done && !st.claimed ? 'amber' : 'ghost'} disabled={busy || !done || st.claimed} onClick={() => act('achievement/claim', { achievementId: a.id }, `Достижение «${a.name}» получено`)}>{st.claimed ? 'Получено' : done ? 'Забрать' : 'В процессе'}</Btn></div>
               </li>
             );
           })}
         </ul>
+        <div className="pager">
+          <Btn variant="ghost" disabled={page === 0} onClick={() => setPage(page - 1)}>Назад</Btn>
+          <span>{page + 1} / {lastPage + 1}</span>
+          <Btn variant="ghost" disabled={page === lastPage} onClick={() => setPage(page + 1)}>Далее</Btn>
+        </div>
       </Panel>
       </div>}
     </div>

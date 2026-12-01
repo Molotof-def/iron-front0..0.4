@@ -1,3 +1,4 @@
+import { tg } from '../lib/telegram';
 import { useState } from 'react';
 import { Panel } from './ui';
 import { applySettings, getSettings, saveSettings, sfx } from '../lib/settings';
@@ -17,6 +18,8 @@ export function SettingsPanel() {
       <div className="toggle-row"><div><b>Звуковые эффекты</b><p className="muted small">Выстрелы, награды, победа.</p></div><Switch on={s.sfx} onChange={(v) => set({ sfx: v })} label="Звуковые эффекты" /></div>
       <div className="toggle-row"><div><b>Фоновая музыка</b><p className="muted small">Тихий атмосферный фон.</p></div><Switch on={s.music} onChange={(v) => set({ music: v })} label="Фоновая музыка" /></div>
       <div className="toggle-row"><div><b>Крупный шрифт</b><p className="muted small">Увеличивает текст и кнопки.</p></div><Switch on={s.large} onChange={(v) => set({ large: v })} label="Крупный шрифт" /></div>
+      <div className="toggle-row"><div><b>Экономия энергии</b><p className="muted small">Отключает частицы и декоративные анимации.</p></div><Switch on={s.economy} onChange={(v) => set({ economy: v })} label="Экономия энергии" /></div>
+      {tg()?.requestFullscreen && tg()?.initData && <button className="btn btn-ghost" onClick={() => tg()?.requestFullscreen?.()}>На весь экран</button>}
       <p className="muted small">Язык интерфейса: русский. Анимации отключаются автоматически, если в системе включено «уменьшение движения».</p>
     </Panel>
   );

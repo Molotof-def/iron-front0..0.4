@@ -18,7 +18,7 @@ export function TutorialBar() {
   const { view, config, act, busy } = useGame();
   const { screen, go } = useNav();
   const t = view.tutorial;
-  const [min, setMin] = useState(t.step > 0);
+  const [min, setMin] = useState(true);
   const [askSkip, setAskSkip] = useState(false);
   // Подсказка сворачивается при смене шага или экрана, чтобы не перекрывать кнопки.
   useEffect(() => { if (t.step > 0 || screen !== 'base') setMin(true); }, [t.step, screen]);

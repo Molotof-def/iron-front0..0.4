@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { TankClass } from '../types';
 
 const PALETTES = [
@@ -17,7 +18,7 @@ const EMBLEM_PATH: Record<string, string> = {
   dragon: 'M4 18c4-1 6-5 6-9l4 2 6-6c0 6-3 11-8 13l-3 4z', crown: 'M3 18l-1-11 6 5 4-8 4 8 6-5-1 11z',
 };
 const EMBLEM_POS: Record<TankClass, [number, number, number]> = { light: [104, 56, 0.42], medium: [101, 49, 0.5], heavy: [100, 40, 0.58], td: [104, 62, 0.5], arty: [106, 60, 0.46] };
-const RARITY_GLOW: Record<string, string> = { Обычная: '#8a959b', Редкая: '#4f93c9', Эпическая: '#a370d6', Легендарная: '#e0932a' };
+const RARITY_GLOW: Record<string, string> = { Необычная: '#96ab68', Мифическая: '#df7560', Эксклюзивная: '#7fddd4', Обычная: '#8a959b', Редкая: '#4f93c9', Эпическая: '#a370d6', Легендарная: '#e0932a' };
 
 interface Props {
   cls: TankClass; shape: number; rarity?: string; size?: number; enemy?: boolean; dead?: boolean; className?: string;
@@ -41,7 +42,7 @@ export function TankArt({ cls, shape, rarity, size = 160, enemy = false, dead = 
   const v = idx % 3;
   const camo = skin ? skin.kind : idx % 4;
   const glow = rarity ? RARITY_GLOW[rarity] : 'transparent';
-  const gid = `g${idx}${cls}${enemy ? 'e' : ''}${camoId ?? ''}`;
+  const gid = useId();
   const p: Part = { g: gid, c2, c3, v, camo, fire };
   return (
     <svg className={`tank-art ${className ?? ''}`} width={size} height={size * 0.56} viewBox="0 0 200 112" role="img" aria-label="Танк"
@@ -54,11 +55,12 @@ export function TankArt({ cls, shape, rarity, size = 160, enemy = false, dead = 
       {rarity && rarity !== 'Обычная' && <ellipse cx="100" cy="99" rx="72" ry="4" fill={glow} opacity="0.28" />}
       <g transform={enemy ? 'translate(200 0) scale(-1 1)' : undefined}>
         <g className={idle ? 'tank-idle' : undefined}>
-          {cls === 'light' && <Light {...p} />}
-          {cls === 'medium' && <Medium {...p} />}
-          {cls === 'heavy' && <Heavy {...p} />}
-          {cls === 'td' && <Td {...p} />}
-          {cls === 'arty' && <Arty {...p} />}
+          {idx < 40 && cls === 'light' && <Light {...p} />}
+          {idx < 40 && cls === 'medium' && <Medium {...p} />}
+          {idx < 40 && cls === 'heavy' && <Heavy {...p} />}
+          {idx < 40 && cls === 'td' && <Td {...p} />}
+          {idx < 40 && cls === 'arty' && <Arty {...p} />}
+          {idx >= 40 && <FictionalHull {...p} model={idx - 40} />}
           {emblemId && EMBLEM_PATH[emblemId] && (
             <g transform={`translate(${EMBLEM_POS[cls][0]} ${EMBLEM_POS[cls][1]}) scale(${EMBLEM_POS[cls][2]}) translate(-12 -12)`} opacity="0.92">
               <path d={EMBLEM_PATH[emblemId]} fill="#f2e8c8" stroke="#1b1708" strokeWidth="1.2" strokeLinejoin="round" />
@@ -221,3 +223,55 @@ const Arty = ({ g, c2, c3, v, camo, fire }: Part) => {
     </g>
   );
 };
+
+const chassis = [
+  'M24 69L42 61 129 62 175 78 153 89 34 88Z',
+  'M19 72L55 58 124 59 176 77 163 89 31 89Z',
+  'M16 66L41 58 139 57 178 65 172 88 25 89Z',
+  'M23 77L41 62 75 55 146 55 177 72 163 86 31 89Z',
+  'M25 67L51 58 120 64 167 60 182 78 158 89 42 88Z',
+  'M15 72L33 69 44 55 125 55 148 62 181 72 169 89 20 89Z',
+  'M21 78L41 65 76 63 94 58 152 58 177 74 168 90 30 88Z',
+  'M16 74L39 59 152 59 182 73 175 89 25 89Z',
+];
+const turret = [
+  'M52 62L69 45 100 42 127 56 136 65Z',
+  'M47 61L55 44 89 36 118 41 140 57 132 64Z',
+  'M50 63L45 42 66 29 113 29 138 43 143 60Z',
+  'M46 63L49 42 71 42 80 28 114 28 124 40 136 42 151 56 141 65Z',
+  'M42 61L54 50 102 37 121 41 157 55 149 64Z',
+  'M51 62L61 43 81 49 90 29 108 31 116 48 137 42 151 60Z',
+  'M48 65L63 47 81 41 113 41 141 53 150 65Z',
+  'M41 63L55 33 68 33 74 27 111 27 118 33 138 33 149 63Z',
+];
+
+function FictionalHull({ model, g, c2, c3, camo, fire }: Part & { model: number }) {
+  const family = Math.floor(model / 16);
+  const design = model % 16;
+  const [offset, lift, wheels, length, pods] = [
+    [-9, 5, 4, 24, 1], [-7, -1, 5, 29, 2], [-3, 7, 6, 32, 3], [0, -4, 7, 36, 1],
+    [4, -6, 5, 24, 2], [6, 4, 6, 21, 3], [9, 2, 4, 25, 2], [-5, -8, 7, 31, 1],
+    [-2, 2, 5, 34, 3], [2, -3, 6, 28, 1], [4, -9, 7, 27, 2], [7, 6, 5, 18, 3], [6, 0, 6, 33, 2],
+  ][design];
+  const nose = Math.min(196, 146 + length + offset);
+  const port = family === 3 || family === 4 ? '#82d4ce' : '#f1b85c';
+  const hood = turret[family];
+  const body = chassis[family];
+  return <g>
+    <Tracks x={25 - (design % 3) * 2} w={145 + (design % 4) * 3} y={79} h={20} wheels={wheels} c3={c3} />
+    <path d={body} fill={`url(#${g})`} stroke="#101412" strokeWidth="2" />
+    <Camo id={g + 'c'} kind={camo} c3={c3} path={body} />
+    <path d="M37 78H149L157 72M35 83H139" fill="none" stroke={c3} strokeWidth="2" />
+    <g transform={`translate(${offset} ${lift})`}>
+      {Array.from({ length: pods }, (_, i) => <rect key={i} x={48 + i * 13} y={42 - (i % 2) * 5} rx={2} width={9} height={17} fill={c3} stroke="#121612" />)}
+      <path d={hood} fill={`url(#${g}t)`} stroke="#111612" strokeWidth="2" />
+      {design % 3 === 0 && <path d="M90 41V22L97 18 105 22V42" fill={c2} stroke={c3} strokeWidth="2" />}
+      {design % 3 === 1 && <path d="M70 45L85 30 92 32 86 46Z M103 45L105 33 114 33 121 45Z" fill={c3} />}
+      {design % 3 === 2 && <ellipse cx="92" cy="43" rx="18" ry="7" fill={c3} stroke={c2} strokeWidth="2" />}
+      <path d={`M126 51L${nose-offset-5} 49  ${nose-offset} 52  ${nose-offset-5} 56  128 58Z`} fill={c2} stroke={c3} strokeWidth="2" />
+      <path d="M90 53h21m-19 4h13" stroke={port} strokeWidth="1.5" />
+      <Muzzle x={nose - offset} y={52} fire={fire} />
+    </g>
+    <path d="M38 71h8m109 0h8" stroke={port} strokeWidth="2" />
+  </g>;
+}

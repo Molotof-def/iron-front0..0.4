@@ -1,3 +1,4 @@
+import { activeSeason } from '../game/season.mjs';
 // Хранилище состояния игроков в PostgreSQL. Каждая операция выполняется в транзакции
 // со строгой блокировкой строки игрока (SELECT ... FOR UPDATE), поэтому параллельные запросы
 // одного игрока обрабатываются строго по очереди и не могут продублировать награды.
@@ -51,7 +52,10 @@ export function createPgStore(pool, { createState, summarize, qualifyLevel = 3, 
           if (legacy) await client.query(`INSERT INTO iron_events (telegram_id, action, payload) VALUES ($1, 'legacy_import', '{}'::jsonb)`, [id]);
           found = await client.query('SELECT state FROM iron_players WHERE telegram_id = $1 FOR UPDATE', [id]);
         }
-        const out = await fn(found.rows[0].state);
+        const current = found.rows[0].state;
+        if (lvl >= 8) current.passPlan = await activeSeason(client, Date.now());
+        const out = await fn(current, client);
+        if (out.state) delete out.state.passPlan;
         if (out.state) {
           const sum = summarize(out.state);
           const c = columns(lvl, sum, out.state);
@@ -132,21 +136,22 @@ export function createPgStore(pool, { createState, summarize, qualifyLevel = 3, 
     },
     async clanInfo(clanId, week) {
       if (getLevel() < 4) return null;
-      const c = await pool.query('SELECT id, name, tag, leader FROM iron_clans WHERE id = $1', [clanId]);
+      const advanced = getLevel() >= 11;
+      const c = await pool.query(`SELECT id, name, tag, leader${advanced ? ', description, emblem, approval' : ''} FROM iron_clans WHERE id = $1`, [clanId]);
       if (!c.rows[0]) return null;
       const m = await pool.query(
-        `SELECT m.telegram_id, p.nickname, p.level, CASE WHEN p.clan_week = $2 THEN p.clan_points ELSE 0 END AS points
+        `SELECT m.telegram_id, p.nickname, p.level, ${advanced ? 'm.officer, p.game_id::text AS game_id,' : ''} CASE WHEN p.clan_week = $2 THEN p.clan_points ELSE 0 END AS points
          FROM iron_clan_members m JOIN iron_players p ON p.telegram_id = m.telegram_id
          WHERE m.clan_id = $1 ORDER BY points DESC, p.level DESC LIMIT 50`,
         [clanId, week],
       );
-      const members = m.rows.map((x) => ({ id: String(x.telegram_id), nickname: x.nickname, level: x.level, points: x.points }));
-      return { id: String(c.rows[0].id), name: c.rows[0].name, tag: c.rows[0].tag, leader: String(c.rows[0].leader), members, total: members.reduce((a, b) => a + b.points, 0) };
+      const members = m.rows.map((x) => ({ id: String(x.telegram_id), nickname: x.nickname, level: x.level, points: x.points, officer: x.officer, gameId: x.game_id }));
+      return { description: c.rows[0].description, emblem: c.rows[0].emblem, approval: c.rows[0].approval, id: String(c.rows[0].id), name: c.rows[0].name, tag: c.rows[0].tag, leader: String(c.rows[0].leader), members, total: members.reduce((a, b) => a + b.points, 0) };
     },
     async clanList(week, query = '', limit = 20) {
       if (getLevel() < 4) return [];
       const r = await pool.query(
-        `SELECT c.id, c.name, c.tag, COUNT(m.telegram_id)::int AS members,
+        `SELECT c.id, c.name, c.tag, ${getLevel() >= 11 ? 'c.description, c.emblem, c.approval,' : ''} COUNT(m.telegram_id)::int AS members,
                 COALESCE(SUM(CASE WHEN p.clan_week = $1 THEN p.clan_points ELSE 0 END), 0)::int AS points
          FROM iron_clans c
          LEFT JOIN iron_clan_members m ON m.clan_id = c.id
@@ -155,7 +160,7 @@ export function createPgStore(pool, { createState, summarize, qualifyLevel = 3, 
          GROUP BY c.id ORDER BY points DESC, members DESC LIMIT $3`,
         [week, query, limit],
       );
-      return r.rows.map((x) => ({ id: String(x.id), name: x.name, tag: x.tag, members: x.members, points: x.points }));
+      return r.rows.map((x) => ({ id: String(x.id), name: x.name, tag: x.tag, members: x.members, points: x.points, approval: x.approval, emblem: x.emblem, description: x.description }));
     },
     async clanCreate(userId, name, tag) {
       if (getLevel() < 4) throw unavailable();
@@ -174,11 +179,20 @@ export function createPgStore(pool, { createState, summarize, qualifyLevel = 3, 
       if (getLevel() < 4) throw unavailable();
       try {
         return await tx(async (client) => {
-          const c = await client.query('SELECT id FROM iron_clans WHERE id = $1 FOR UPDATE', [clanId]);
+          const advanced = getLevel() >= 11;
+          const c = await client.query(`SELECT id${advanced ? ', approval' : ''} FROM iron_clans WHERE id = $1 FOR UPDATE`, [clanId]);
           if (!c.rows[0]) throw new GameError('not_found', 'Клан не найден.', 404);
           const n = await client.query('SELECT COUNT(*)::int AS n FROM iron_clan_members WHERE clan_id = $1', [clanId]);
           if (n.rows[0].n >= maxMembers) throw new GameError('clan_full', 'В клане нет свободных мест.', 409);
+          if (advanced) await client.query('SELECT telegram_id FROM iron_players WHERE telegram_id = $1 FOR UPDATE', [userId]);
+          if (c.rows[0].approval) {
+            if ((await client.query('SELECT 1 FROM iron_clan_members WHERE telegram_id = $1', [userId])).rowCount) throw new GameError('already_member', 'Вы уже состоите в клане.', 409);
+            if ((await client.query('SELECT 1 FROM iron_clan_applications WHERE player=$1 OFFSET 9 LIMIT 1', [userId])).rowCount) throw new GameError('clan_limit', 'Достигнут лимит заявок.', 409);
+            await client.query('INSERT INTO iron_clan_applications(clan_id, player) VALUES($1,$2) ON CONFLICT DO NOTHING', [clanId, userId]);
+            return 'requested';
+          }
           await client.query('INSERT INTO iron_clan_members (telegram_id, clan_id) VALUES ($1, $2)', [userId, clanId]);
+          if (advanced) await client.query('DELETE FROM iron_clan_applications WHERE player=$1', [userId]);
           return true;
         });
       } catch (error) {
@@ -189,7 +203,10 @@ export function createPgStore(pool, { createState, summarize, qualifyLevel = 3, 
     async clanLeave(userId) {
       if (getLevel() < 4) throw unavailable();
       return tx(async (client) => {
-        const m = await client.query('DELETE FROM iron_clan_members WHERE telegram_id = $1 RETURNING clan_id', [userId]);
+        const current = (await client.query('SELECT clan_id FROM iron_clan_members WHERE telegram_id = $1', [userId])).rows[0];
+        if (!current) throw new GameError('not_member', 'Вы не состоите в клане.', 409);
+        await client.query('SELECT id FROM iron_clans WHERE id = $1 FOR UPDATE', [current.clan_id]);
+        const m = await client.query('DELETE FROM iron_clan_members WHERE telegram_id = $1 AND clan_id = $2 RETURNING clan_id', [userId, current.clan_id]);
         if (!m.rows[0]) throw new GameError('not_member', 'Вы не состоите в клане.', 409);
         const clanId = m.rows[0].clan_id;
         const left = await client.query('SELECT telegram_id FROM iron_clan_members WHERE clan_id = $1 ORDER BY joined_at, telegram_id LIMIT 1', [clanId]);
@@ -241,15 +258,17 @@ export function createPgStore(pool, { createState, summarize, qualifyLevel = 3, 
       const players = await one(`SELECT COUNT(*)::int AS total,
           COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '1 day')::int AS new_day,
           COUNT(*) FILTER (WHERE created_at > NOW() - INTERVAL '7 days')::int AS new_week,
-          COUNT(*) FILTER (WHERE updated_at > NOW() - INTERVAL '1 day')::int AS active_day,
-          COUNT(*) FILTER (WHERE updated_at > NOW() - INTERVAL '7 days')::int AS active_week,
+          COUNT(*) FILTER (WHERE last_seen > NOW() - INTERVAL '1 day')::int AS active_day,
+          COUNT(*) FILTER (WHERE last_seen > NOW() - INTERVAL '7 days')::int AS active_week,
           COUNT(*) FILTER (WHERE COALESCE((state->'stats'->>'battles')::int, 0) > 0)::int AS fought,
           COUNT(*) FILTER (WHERE COALESCE((state->'tutorial'->>'done')::boolean, FALSE))::int AS tutorial_done,
           COUNT(*) FILTER (WHERE created_at < NOW() - INTERVAL '1 day')::int AS d1_eligible,
-          COUNT(*) FILTER (WHERE created_at < NOW() - INTERVAL '1 day' AND updated_at >= created_at + INTERVAL '1 day')::int AS d1_returned,
+          COUNT(*) FILTER (WHERE created_at < NOW() - INTERVAL '1 day' AND last_seen >= created_at + INTERVAL '1 day')::int AS d1_returned,
           COUNT(*) FILTER (WHERE created_at < NOW() - INTERVAL '7 days')::int AS d7_eligible,
-          COUNT(*) FILTER (WHERE created_at < NOW() - INTERVAL '7 days' AND updated_at >= created_at + INTERVAL '7 days')::int AS d7_returned
-        FROM iron_players WHERE telegram_id > 0`);
+          COUNT(*) FILTER (WHERE created_at < NOW() - INTERVAL '7 days' AND last_seen >= created_at + INTERVAL '7 days')::int AS d7_returned
+        FROM iron_players
+        CROSS JOIN LATERAL (SELECT COALESCE(to_timestamp((state->'notify'->>'lastSeen')::double precision / 1000), created_at) AS last_seen) seen
+        WHERE telegram_id > 0`);
       const levels = await (async () => { try { return (await pool.query('SELECT level, COUNT(*)::int AS n FROM iron_players WHERE telegram_id > 0 GROUP BY level ORDER BY level LIMIT 60')).rows; } catch { return []; } })();
       const extra = getLevel() >= 4 ? await one(`SELECT (SELECT COUNT(*) FROM iron_clans)::int AS clans, (SELECT COUNT(*) FROM iron_clan_members)::int AS clan_members, (SELECT COUNT(*) FROM iron_referrals)::int AS referrals`) : {};
       return { schemaLevel: getLevel(), players, levels, ...extra };

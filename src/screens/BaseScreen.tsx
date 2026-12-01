@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { Supply } from '../components/Supply';
+import { useMemo, useState } from 'react';
 import { BaseScene } from '../components/BaseScene';
 import { DailyBonusPanel, TutorialPanel } from '../components/Guide';
 import { Icon } from '../components/Icon';
@@ -9,6 +10,7 @@ import { num, timeAgo } from '../lib/format';
 
 export function BaseScreen() {
   const { view, config, now, markSeen } = useGame();
+  const [supplies, setSupplies] = useState(false);
   const { go } = useNav();
   const names = useMemo(() => Object.fromEntries(config.buildings.map((b) => [b.id, b.name])), [config]);
   const tank = (id: string) => config.tanks.find((t) => t.id === id)?.name ?? id;
@@ -41,22 +43,21 @@ export function BaseScreen() {
 
   return (
     <div className="screen base-grid">
-      <Panel className="hero" >
-        <div className="hero-top">
-          <div>
-            <p className="eyebrow">Военная база</p>
-            <h2>База «{view.nickname}»</h2>
-            <p className="muted">Уровень базы {view.base.level} · {view.commander.rank}, {view.commander.level} ур.</p>
-            <button className="event-pill" onClick={() => go('quests')}><Icon name="flag" size={13} />{view.weekly.event.name} ×{view.weekly.event.mul}</button>
-          </div>
-          <div className="power" title="Электроэнергия: при дефиците замедляется производство">
-            <Icon name="power" size={16} />
-            <span className={view.power.efficiency < 1 ? 'warn' : ''}>{view.power.used}/{view.power.produced}</span>
-            <small>{view.power.efficiency < 1 ? `Дефицит · выработка ${Math.round(view.power.efficiency * 100)}%` : 'Энергия в норме'}</small>
+      <section className="command-hero">
+        <div className="command-copy">
+          <h1>Командный<br />центр</h1>
+          <p>База «{view.nickname}» · уровень {view.base.level}</p>
+          <div className="command-actions">
+            <Btn variant="amber" icon="battle" onClick={() => go('battle')}>{view.battle ? 'К текущему бою' : 'Выбрать операцию'}</Btn>
+            <Btn variant="ghost" icon="hangar" onClick={() => go('hangar')}>Ангар</Btn>
           </div>
         </div>
-        <div className="xp"><Bar value={xpPct} max={xpMax} tone="olive" label="Опыт командира" /><span>{num(view.commander.xp - view.commander.xpBase)} / {num(xpMax)} XP</span></div>
-      </Panel>
+        <div className="command-status">
+          <div className="xp"><Bar value={xpPct} max={xpMax} tone="olive" label="Опыт командира" /><span>{num(view.commander.xp - view.commander.xpBase)} / {num(xpMax)} опыта</span></div>
+          <span><Icon name="power" size={15} /> {view.power.used}/{view.power.produced} · {view.power.efficiency < 1 ? 'Дефицит энергии' : 'Энергия в норме'}</span>
+          <button className="link" onClick={() => go('quests')}><Icon name="flag" size={14} /> {view.weekly.event.name} ×{view.weekly.event.mul}</button>
+        </div>
+      </section>
 
       <Panel title="Территория базы" icon="base" className="scene-panel" right={<span className="muted small">Нажмите на здание</span>}>
         <BaseScene buildings={view.buildings} names={names} selected={null} onSelect={(id) => go('build', id)} />
@@ -97,6 +98,7 @@ export function BaseScreen() {
         </ul>
       </Panel>
 
+      {supplies && <Supply onClose={() => setSupplies(false)} />}
       <Panel title="Производство и запасы" icon="steel" className="rates-panel">
         <ul className="rates">
           {(['credits', 'steel', 'scrap', 'science', 'fuel'] as const).map((k) => (
@@ -104,6 +106,7 @@ export function BaseScreen() {
           ))}
         </ul>
         <p className="muted small">Склад: сталь до {num(view.caps.steel)}, лом до {num(view.caps.scrap)}, топливо до {num(view.caps.fuel)}. Ресурсы копятся и в офлайне.</p>
+        <Btn variant="ghost" icon="steel" onClick={() => setSupplies(true)}>Магазин снабжения</Btn>
       </Panel>
     </div>
   );

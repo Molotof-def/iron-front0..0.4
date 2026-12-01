@@ -23,7 +23,7 @@ function headers(): Record<string, string> {
   return h;
 }
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${BASE}${path}`, { method, headers: headers(), body: body === undefined ? undefined : JSON.stringify(body) });
@@ -36,7 +36,7 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown):
   return json as T;
 }
 
-const requestId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+export const requestId = (): string => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 
 export const api = {
   config: () => request<{ config: GameConfig }>('GET', '/api/game/config').then((r) => r.config),

@@ -9,6 +9,7 @@ export function validateInitData(initData, token, now = Date.now()) {
   const userRaw = params.get('user');
   if (!hash || !/^[a-f0-9]{64}$/i.test(hash) || !Number.isFinite(authDate) || !userRaw) return null;
   if (Math.abs(Math.floor(now / 1000) - authDate) > 86_400) return null;
+  if (new Set(params.keys()).size !== [...params.keys()].length) return null;
   params.delete('hash');
   // Telegram включает поле `signature` в строку проверки HMAC. На случай старых клиентов принимаем и вариант без него:
   // оба варианта подписаны токеном вашего бота, так что стойкость проверки не снижается.
@@ -23,7 +24,7 @@ export function validateInitData(initData, token, now = Date.now()) {
   if (!matches([...all]) && !matches(all.filter(([k]) => k !== 'signature'))) return null;
   try {
     const user = JSON.parse(userRaw);
-    if (!user?.id || !/^\d+$/.test(String(user.id))) return null;
+    if (!Number.isSafeInteger(user?.id) || user.id <= 0) return null;
     return { id: String(user.id), username: String(user.username || '').slice(0, 64), firstName: String(user.first_name || 'Командир').slice(0, 80) };
   } catch { return null; }
 }
@@ -42,6 +43,7 @@ export function createRateLimiter({ windowMs = 10_000, max = 60 } = {}) {
   const hits = new Map();
   return (key, now = Date.now()) => {
     const list = (hits.get(key) || []).filter((t) => now - t < windowMs);
+    if (list.length >= max) return false;
     list.push(now);
     hits.set(key, list);
     if (hits.size > 5000) for (const [k, v] of hits) if (!v.length || now - v[v.length - 1] > windowMs) hits.delete(k);

@@ -1,3 +1,8 @@
+import { ProfileStylePanel } from '../components/ProfileStyle';
+import { Icon } from '../components/Icon';
+import { FeedbackPanel, MailPanel } from '../components/Mail';
+import { tg } from '../lib/telegram';
+import { FriendsPanel, PromoPanel } from '../components/Friends';
 import { useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { ClanPanel } from '../components/Clan';
@@ -18,11 +23,11 @@ const BONUS_LABEL: [string, string, string][] = [
   ['rewardPct', 'Награды операций', '%'], ['xpPct', 'Опыт командира', '%'], ['fuelCostPct', 'Расход топлива', '%'], ['powerFlat', 'Электроэнергия', ''],
 ];
 
-type PTab = 'cmd' | 'rank' | 'friends' | 'clan' | 'look' | 'set';
+type PTab = 'cmd' | 'rank' | 'friends' | 'clan' | 'look' | 'set' | 'mail';
 
 export function ProfileScreen() {
-  const { view, act, busy, now, markSeen } = useGame();
-  const [tab, setTab] = useState<PTab>('cmd');
+  const { view, config, act, busy, now, markSeen } = useGame();
+  const [tab, setTab] = useState<PTab>(() => /^friend_\d+$/.test(tg()?.initDataUnsafe?.start_param || '') ? 'friends' : 'cmd');
   const [name, setName] = useState(view.nickname);
   const [board, setBoard] = useState<{ top: LeaderRow[]; rank: number | null } | null>(null);
   useEffect(() => { void api.leaderboard().then(setBoard).catch(() => setBoard(null)); }, [view.commander.xp]);
@@ -34,19 +39,20 @@ export function ProfileScreen() {
   return (
     <div className="screen">
       <Tabs<PTab> value={tab} onChange={setTab} tabs={[
-        { id: 'cmd', label: 'Командир', icon: 'profile' }, { id: 'rank', label: 'Рейтинги', icon: 'trophy' }, { id: 'friends', label: 'Друзья', icon: 'star', badge: view.referral.claimable || null },
-        { id: 'clan', label: 'Клан', icon: 'flag' }, { id: 'look', label: 'Оформление', icon: 'wrench' }, { id: 'set', label: 'Настройки', icon: 'info' },
+        { id: 'cmd', label: 'Командир', icon: 'profile' }, { id: 'rank', label: 'Рейтинги', icon: 'trophy' }, { id: 'friends', label: 'Друзья', icon: 'star', badge: view.referral.claimable + (view.indicators?.friends ?? 0) || null },
+        { id: 'clan', label: 'Клан', icon: 'flag' }, { id: 'look', label: 'Оформление', icon: 'wrench' }, { id: 'set', label: 'Настройки', icon: 'info' }, { id: 'mail', label: 'Почта', icon: 'bell', badge: view.indicators?.mail || null },
       ]} />
       {tab === 'rank' && <div className="profile-grid one"><RankingsPanel /></div>}
-      {tab === 'friends' && <div className="profile-grid"><ReferralPanel /></div>}
+      {tab === 'friends' && <div className="profile-grid"><FriendsPanel /><ReferralPanel /></div>}
       {tab === 'clan' && <div className="profile-grid"><ClanPanel /></div>}
-      {tab === 'look' && <div className="profile-grid"><CosmeticsPanel /></div>}
-      {tab === 'set' && <div className="profile-grid"><SettingsPanel /><NotifyPanel /></div>}
+      {tab === 'look' && <div className="profile-grid"><ProfileStylePanel /><CosmeticsPanel /></div>}
+      {tab === 'mail' && <MailPanel />}
+      {tab === 'set' && <div className="profile-grid"><SettingsPanel /><NotifyPanel /><PromoPanel /><FeedbackPanel /></div>}
       {tab === 'cmd' && <div className="profile-grid">
       <Panel title="Командир" icon="profile">
         <div className="commander">
-          <div className="badge">{view.commander.level}</div>
-          <div><h2>{view.nickname}</h2><p className="amber">{view.commander.rank}</p><p className="muted">Уровень командира {view.commander.level} · место в рейтинге: {board?.rank ?? '—'}</p></div>
+          <div className={`badge profile-frame-${view.profileStyle.frame}`}><Icon name={config.profileStyle.avatar.find((item) => item.id === view.profileStyle.avatar)?.icon ?? 'profile'} size={22} /></div>
+          <div><h2>{view.nickname}</h2><p className="amber">{view.profileStyle.title === 'rank' ? view.commander.rank : config.profileStyle.title.find((item) => item.id === view.profileStyle.title)?.name}</p><p className="muted">Уровень командира {view.commander.level} · место в рейтинге: {board?.rank ?? '—'}</p></div>
         </div>
         <Bar value={view.commander.xp - view.commander.xpBase} max={xpMax} label="Опыт" />
         <p className="muted small">{num(view.commander.xp - view.commander.xpBase)} / {num(xpMax)} XP до следующего уровня</p>
@@ -80,6 +86,13 @@ export function ProfileScreen() {
         )}
       </Panel>
 
+      <Panel title="История матчей" icon="battle">
+        {view.matchHistory.length === 0 && <p className="muted">Здесь появятся матчи, завершённые после обновления.</p>}
+        <ul className="events">{view.matchHistory.map((match) => <li key={match.id}>
+          <div><b>{match.title}</b><small className="muted"> · {({ won: 'Победа', lost: 'Поражение', retreated: 'Отступление' } as Record<string, string>)[match.status]}</small></div>
+          <time>{timeAgo(match.at, now())}</time>
+        </li>)}</ul>
+      </Panel>
       <Panel title="История событий" icon="bell">
         <ul className="events">{view.events.map((e) => <li key={e.id} className={`ev ev-${e.kind}`}><span>{e.text}</span><time>{timeAgo(e.t, now())}</time></li>)}</ul>
       </Panel>

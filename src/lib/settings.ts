@@ -1,7 +1,7 @@
 // Локальные настройки интерфейса: звук, музыка, крупный шрифт. Хранятся только на устройстве.
-export interface Settings { sfx: boolean; music: boolean; large: boolean }
+export interface Settings { sfx: boolean; music: boolean; large: boolean; economy: boolean }
 const KEY = 'ironfront.settings';
-const DEFAULTS: Settings = { sfx: true, music: false, large: false };
+const DEFAULTS: Settings = { sfx: true, music: false, large: false, economy: false };
 
 export function loadSettings(): Settings {
   try { return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Settings>) }; } catch { return { ...DEFAULTS }; }
@@ -15,6 +15,7 @@ export function saveSettings(next: Settings): void {
 }
 export function applySettings(): void {
   document.documentElement.classList.toggle('fs-large', current.large);
+  document.documentElement.classList.toggle('graphics-economy', current.economy);
   if (current.music) startMusic(); else stopMusic();
 }
 

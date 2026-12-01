@@ -1,3 +1,7 @@
+import { operations } from '../api/operations';
+import { duration as formatDuration } from '../lib/format';
+import { CoopBoard } from '../components/Coop';
+import type { CSSProperties } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { CampaignBoard } from '../components/Campaign';
 import { DuelBoard } from '../components/Duels';
@@ -23,17 +27,87 @@ const ACTIONS: { id: string; name: string; icon: string; cost: string; hint: str
 
 export function BattleScreen() {
   const { view } = useGame();
-  const [tab, setTab] = useState<'ops' | 'story' | 'raid' | 'duel'>('ops');
+  const [tab, setTab] = useState<'ops' | 'map' | 'story' | 'raid' | 'duel' | 'practice' | 'coop' | 'tournament'>('ops');
+  const [mapTarget, setMapTarget] = useState('sector_0');
   if (view.battle) return <BattleArena />;
   return (
     <div className="screen">
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'ops' as const, label: 'Операции', icon: 'battle' }, { id: 'story' as const, label: 'Кампания', icon: 'flag' }, { id: 'raid' as const, label: 'Рейд', icon: 'radar' }, { id: 'duel' as const, label: 'Дуэли', icon: 'trophy', badge: view.pvp.prev && !view.pvp.prev.claimed ? '!' : null }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'ops' as const, label: 'Операции', icon: 'battle' }, { id: 'map' as const, label: 'Карта мира', icon: 'radar' }, { id: 'story' as const, label: 'Кампания', icon: 'flag' }, { id: 'raid' as const, label: 'Рейд', icon: 'radar' }, { id: 'duel' as const, label: 'Дуэли', icon: 'trophy', badge: view.pvp.prev && !view.pvp.prev.claimed ? '!' : null }, { id: 'practice' as const, label: 'Тренировка', icon: 'wrench' }, { id: 'coop' as const, label: 'Кооператив', icon: 'profile', badge: view.indicators?.invites || null }, { id: 'tournament' as const, label: 'Турнир', icon: 'trophy' }]} />
       {tab === 'ops' && <MissionBoard />}
+      {tab === 'map' && <WorldMap initial={mapTarget} />}
       {tab === 'story' && <CampaignBoard />}
       {tab === 'raid' && <RaidBoard />}
       {tab === 'duel' && <DuelBoard />}
+      {tab === 'practice' && <Practice />}
+      {tab === 'coop' && <CoopBoard />}
+      {tab === 'tournament' && <Tournament onPlay={(id) => { setMapTarget(id); setTab('map'); }} />}
     </div>
   );
+}
+
+function Tournament({ onPlay }: { onPlay: (id: string) => void }) {
+  const { now } = useGame();
+  const [data, setData] = useState<Awaited<ReturnType<typeof operations.tournament>>>();
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    void operations.tournament().then((result) => { if (active) setData(result); }).catch((e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, []);
+  return <Panel title="Турнир недели" icon="trophy">
+    {error && <p className="problem" role="alert">{error}</p>}
+    {!data && !error && <p role="status">Загружаем результаты…</p>}
+    {data && <>
+      <p>Операция «{data.mission.name}». Победите за меньшее число ходов, чтобы подняться в таблице. При равном результате выше стоит тот, кто достиг его раньше.</p>
+      <p className="muted small">До конца турнира {formatDuration(Math.max(0, (data.endsAt - now()) / 1000))}</p>
+      <Btn variant="amber" icon="radar" onClick={() => onPlay(data.mission.id)}>Открыть сектор</Btn>
+      {data.rows.length === 0 && <p className="muted">На этой неделе ещё нет результатов.</p>}
+      <ol className="board">{data.rows.map((row, i) => <li key={i}><span>{i + 1}</span><b>{row.nickname}</b><small>Ходов: {row.turns}</small></li>)}</ol>
+    </>}
+  </Panel>;
+}
+
+function Practice() {
+  const { view, act, busy } = useGame();
+  return <Panel title="Тренировочный симулятор" icon="wrench">
+    <p>Проверьте текущий отряд против учебного дрона. Топливо не расходуется, ресурсы и опыт за тренировку не начисляются.</p>
+    <Btn variant="amber" icon="battle" disabled={busy} onClick={() => act('battle/start', { missionId: 'simulator', squad: view.squad })}>Запустить тренировку</Btn>
+  </Panel>;
+}
+
+function sectorStyle(palette?: string[]): CSSProperties {
+  return palette ? { '--region-light': palette[0], '--region-dark': palette[1] } as CSSProperties : {};
+}
+
+function sectorBackdrop(arena: string, palette?: string[]): CSSProperties {
+  return palette ? { ...sectorStyle(palette), '--sector-art': `url(/sectors/${arena}.webp)` } as CSSProperties : {};
+}
+
+function WorldMap({ initial }: { initial: string }) {
+  const { config, view } = useGame();
+  const [sector, setSector] = useState(initial);
+  const locations = view.missions.filter((mission) => config.arenas[mission.arena].region);
+  const done = locations.filter((mission) => mission.clears > 0).length;
+  return <div className="screen">
+    <Panel title="Карта мира" icon="radar" right={<span className="muted small">Освоено {done}/{locations.length}</span>}>
+      <div className="world-map">
+        {[0, 1, 2, 3, 4].map((band) => {
+          const nodes = locations.filter((mission) => config.arenas[mission.arena].band === band);
+          const region = config.arenas[nodes[0].arena];
+          return <section className="map-band" key={band} style={sectorStyle(region.palette)}>
+            <h4>{region.region}</h4>
+            <div className="map-track">
+              {nodes.map((mission) => <button key={mission.id} aria-pressed={mission.id === sector} onClick={() => setSector(mission.id)} title={mission.name}>
+                <span className="map-pin"><Icon name={mission.locked ? 'lock' : mission.clears ? 'check' : 'flag'} size={18} /></span>
+                <span>{mission.name}</span>
+              </button>)}
+            </div>
+          </section>;
+        })}
+      </div>
+    </Panel>
+    <MissionBoard key={sector} sector={sector} />
+  </div>;
 }
 
 function rulesProblem(m: MissionView, picked: string[], tanks: TankView[], cfgClass: (id: string) => string, limit: number): string | null {
@@ -47,10 +121,10 @@ function rulesProblem(m: MissionView, picked: string[], tanks: TankView[], cfgCl
   return null;
 }
 
-function MissionBoard() {
+function MissionBoard({ sector }: { sector?: string } = {}) {
   const { view, config, act, busy } = useGame();
-  const ops = view.missions.filter((m) => m.type !== 'campaign');
-  const [selId, setSelId] = useState<string>(() => ops.find((m) => !m.locked)?.id ?? 'r1');
+  const ops = view.missions.filter((m) => sector ? m.id === sector : m.type !== 'campaign' && !config.arenas[m.arena].region);
+  const [selId, setSelId] = useState<string>(() => sector ?? ops.find((m) => !m.locked)?.id ?? 'r1');
   const [picked, setPicked] = useState<string[]>(view.squad);
   const [filter, setFilter] = useState<MissionType | 'all'>('all');
   const m = ops.find((x) => x.id === selId) as MissionView;
@@ -64,8 +138,8 @@ function MissionBoard() {
   const limit = Math.min(view.base.squadLimit, m.rules?.maxSquad ?? 99);
 
   return (
-    <div className="screen battle-grid">
-      <Panel title="Операции" icon="battle" className="missions" right={<span className="chip"><ResIcon k="fuel" size={13} /> {num(view.resources.fuel)}/{view.caps.fuel}</span>}>
+    <div className={sector ? "screen sector-detail" : "screen battle-grid"}>
+      {!sector && <Panel title="Операции" icon="battle" className="missions" right={<span className="chip"><ResIcon k="fuel" size={13} /> {num(view.resources.fuel)}/{view.caps.fuel}</span>}>
         <div className="filters">{(['all', 'recon', 'defense', 'capture', 'trial', 'boss'] as const).map((k) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{k === 'all' ? 'Все' : config.missionTypes[k].name}</button>)}</div>
         <ul className="mlist">
           {list.map((x) => (
@@ -78,9 +152,10 @@ function MissionBoard() {
             </li>
           ))}
         </ul>
-      </Panel>
+      </Panel>}
 
       <Panel title={m.name} icon={TYPE_ICON[m.type]} className="mdetail" id="mission-detail" right={<span className="chip">{config.missionTypes[m.type].name}</span>}>
+        {sector && <div className="sector-preview" style={sectorBackdrop(m.arena, config.arenas[m.arena].palette)} />}
         <p className="muted">{m.desc}</p>
         <div className="env">
           <span><Icon name="flag" size={13} />{config.arenas[m.arena].name}</span>
@@ -208,9 +283,9 @@ function BattleArena() {
     <div className="screen arena-grid">
       <Panel title={mission?.name ?? b.title ?? 'Бой'} icon="battle" className="arena-head"
         right={<span className="chip">{b.raid ? `Волна ${b.raid.wave} · ` : ''}Ход {b.turn}{b.turnLimit ? `/${b.turnLimit}` : ''} · {config.weather[b.weather].name}</span>}>
-        <div className="arena">
+        <div className={`arena weather-${b.weather}`} style={sectorBackdrop(b.arena, config.arenas[b.arena]?.palette)}>
           <UnitCard u={me} id={`a${b.active}`} fire={fire.ally} />
-          <div className="vs"><span>VS</span><small>Врагов: {alive}</small></div>
+          <div className="vs"><span aria-label="против">×</span><small>Врагов: {alive}</small></div>
           <UnitCard u={foe} enemy id={`e${b.foe}`} fire={fire.enemy} />
         </div>
         <div className="strip">
@@ -227,7 +302,7 @@ function BattleArena() {
                 return (
                   <button key={a.id} className={`act act-${a.id}`} disabled={busy || Boolean(why)} title={why ?? a.hint}
                     onClick={() => act('battle/action', { battleId: b.id, action: a.id })}>
-                    <Icon name={a.icon} size={20} /><b>{a.name}</b><small>{a.id === 'repair' && b.freeRepairs > 0 ? `free×${b.freeRepairs}` : a.cost}</small>
+                    <Icon name={a.icon} size={20} /><b>{a.name}</b><small>{a.id === 'repair' && b.freeRepairs > 0 ? `бесплатно ×${b.freeRepairs}` : a.cost}</small>
                   </button>
                 );
               })}
@@ -235,7 +310,7 @@ function BattleArena() {
             <div className="items-bar">
               {config.items.map((it) => {
                 const n = view.items[it.id] ?? 0;
-                const why = n < 1 ? 'Нет в запасе' : it.id === 'kit' && me.hp >= me.maxHp ? 'Корпус цел' : it.id === 'boost' && me.energy >= 3 ? 'Энергия полная' : null;
+                const why = b.missionId === 'simulator' ? 'На тренировке недоступно' : n < 1 ? 'Нет в запасе' : it.id === 'kit' && me.hp >= me.maxHp ? 'Корпус цел' : it.id === 'boost' && me.energy >= 3 ? 'Энергия полная' : null;
                 return <button key={it.id} className="item-btn" disabled={busy || Boolean(why)} title={why ?? it.desc} onClick={() => act('battle/action', { battleId: b.id, action: it.id })}><b>{it.name}</b><small>{n} шт.</small></button>;
               })}
             </div>

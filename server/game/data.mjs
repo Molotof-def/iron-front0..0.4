@@ -1,10 +1,12 @@
+import { fictionalTanks, overhaulAchievements, sectors } from './overhaul.mjs';
+
 // IRON FRONT — статический игровой каталог и формулы баланса.
 // Единый источник правды: сервер считает по этим данным, клиент получает их через /api/game/config.
 
-export const CONFIG_VERSION = 1;
+export const CONFIG_VERSION = 2;
 export const RESOURCES = ['credits', 'scrap', 'steel', 'fuel', 'science'];
 export const START_RESOURCES = { credits: 650, scrap: 120, steel: 420, fuel: 60, science: 180 };
-export const MAX_COMMANDER_LEVEL = 50;
+export const MAX_COMMANDER_LEVEL = 200;
 export const EVENT_LIMIT = 40;
 
 export const CLASSES = {
@@ -24,8 +26,12 @@ export const BUILDINGS = {
   repair: { id: 'repair', name: 'Ремонтный комплекс', category: 'Боевая поддержка', desc: 'Усиливает полевой ремонт и даёт бесплатные ремонты в каждом бою.', maxLevel: 10, base: { credits: 140, steel: 120, scrap: 40 }, costGrowth: 1.6, baseTime: 60, timeGrowth: 1.8, power: 6, startLevel: 0, unlockHq: 2 },
   training: { id: 'training', name: 'Учебный полигон', category: 'Боевая поддержка', desc: 'Повышает предельный уровень техники и опыт командира за операции. Открывает испытания.', maxLevel: 10, base: { credits: 170, steel: 130, scrap: 30 }, costGrowth: 1.62, baseTime: 65, timeGrowth: 1.82, power: 6, startLevel: 0, unlockHq: 3 },
   radar: { id: 'radar', name: 'Радиолокационная станция', category: 'Разведка', desc: 'Раскрывает данные о противнике и открывает операции повышенной сложности.', maxLevel: 10, base: { credits: 150, steel: 110, scrap: 35 }, costGrowth: 1.62, baseTime: 60, timeGrowth: 1.8, power: 8, startLevel: 0, unlockHq: 3 },
+  archive: { id: 'archive', name: 'Коллекционный ангар', category: 'Техника', desc: 'Открывает 12 дополнительных мест для техники за каждый уровень.', maxLevel: 5, base: { credits: 220, steel: 150, scrap: 30 }, costGrowth: 1.55, baseTime: 65, timeGrowth: 1.7, power: 2, startLevel: 0, unlockHq: 2 },
+  operations: { id: 'operations', name: 'Центр заданий', category: 'Управление', desc: 'Каждый уровень добавляет 10 кредитов к наградам ежедневных заданий.', maxLevel: 5, base: { credits: 230, steel: 125, scrap: 35 }, costGrowth: 1.55, baseTime: 70, timeGrowth: 1.7, power: 2, startLevel: 0, unlockHq: 2 },
+  seasonal: { id: 'seasonal', name: 'Сезонный центр', category: 'Управление', desc: 'Каждый уровень добавляет 6 сезонного опыта к наградам ежедневных заданий.', maxLevel: 5, base: { credits: 280, steel: 100, scrap: 50 }, costGrowth: 1.65, baseTime: 85, timeGrowth: 1.75, power: 2, startLevel: 0, unlockHq: 3 },
+  liaison: { id: 'liaison', name: 'Центр клана', category: 'Управление', desc: 'Каждый уровень приносит 1 дополнительное очко недельной клановой цели за победу в операции или дуэли.', maxLevel: 5, base: { credits: 320, steel: 160, scrap: 45 }, costGrowth: 1.6, baseTime: 90, timeGrowth: 1.75, power: 2, startLevel: 0, unlockHq: 4 },
 };
-export const BUILDING_ORDER = ['hq', 'hangar', 'factory', 'storage', 'lab', 'repair', 'training', 'radar'];
+export const BUILDING_ORDER = ['hq', 'hangar', 'factory', 'storage', 'lab', 'repair', 'training', 'radar', 'archive', 'operations', 'seasonal', 'liaison'];
 
 export const buildCost = (id, toLevel) => {
   const b = BUILDINGS[id];
@@ -43,7 +49,7 @@ export const powerUsed = (levels) => BUILDING_ORDER.reduce((s, id) => s + BUILDI
 export const buildSlots = (hq) => 1 + (hq >= 4 ? 1 : 0) + (hq >= 8 ? 1 : 0);
 export const productionSlots = (hangar) => 1 + (hangar >= 4 ? 1 : 0) + (hangar >= 8 ? 1 : 0);
 export const researchSlots = (lab) => 1 + (lab >= 6 ? 1 : 0);
-export const garageCapacity = (hangar) => 5 + 2 * hangar;
+export const garageCapacity = (hangar, archive = 0) => 5 + 2 * hangar + Math.max(0, hangar - 5) * 11 + 12 * archive;
 export const squadLimit = (hangar) => 1 + (hangar >= 2 ? 1 : 0) + (hangar >= 5 ? 1 : 0);
 export const maxTankLevel = (training) => 3 + training;
 export const freeRepairs = (repair) => Math.ceil(repair / 3);
@@ -105,6 +111,7 @@ export const TANKS = [
   T('pzh', 'PzH 2000', 'Германия', 'arty', 'Легендарная', 5, 120, 18, 78, 24, 1700, 'wpn4', 31, 'Самая мощная артиллерия: бьёт по всем целям.', 'Немецкая самоходная гаубица калибра 155 мм.'),
   { ...T('ob279', 'Объект 279', 'СССР', 'heavy', 'Легендарная', 5, 225, 48, 46, 20, 0, null, 32, 'Легендарный тяжёлый танк с «ленточной» ходовой.', 'Советский опытный тяжёлый танк 1950-х годов.'), special: { text: 'Награда сезонного пропуска (30 уровень)' } },
   { ...T('strv103', 'Strv 103', 'Швеция', 'td', 'Легендарная', 5, 160, 30, 74, 26, 0, null, 33, 'Безбашенный охотник с огромной огневой мощью.', 'Шведская безбашенная самоходная установка.'), special: { text: 'Награда за 4 выполненные недельные цели' } },
+  ...fictionalTanks,
 ];
 export const TANK_BY_ID = Object.fromEntries(TANKS.map((t) => [t.id, t]));
 export const STARTER_TANK = 't34';
@@ -154,6 +161,7 @@ export const LEGACY_BUILDINGS = { hq: 'hq', hangar: 'hangar', factory: 'factory'
 
 // ---------- Арены и погода ----------
 export const ARENAS = {
+  ...Object.fromEntries(sectors.map(({ mission, id, ...arena }) => [id, arena])),
   desert: { name: 'Пустынный рубеж', desc: 'Открытая местность без укрытий.', playerArmor: 0, enemyArmor: 0 },
   hills: { name: 'Зелёные высоты', desc: 'Холмы дают укрытие: +4 к броне вашей техники.', playerArmor: 4, enemyArmor: 0 },
   factory: { name: 'Заброшенный завод', desc: 'Бетонные укрытия противника: +5 к броне врага.', playerArmor: 0, enemyArmor: 5 },
@@ -198,8 +206,14 @@ export const MISSIONS = [
   M('c4', 'capture', 'Прорыв линии', 'Три рубежа обороны за 22 хода.', { arena: 'desert', weather: 'sand', diff: 1.2, fuel: 18, reqLevel: 16, reqRadar: 5, turnLimit: 22, enemies: [E('t90', 8, 'assault'), E('su100', 9, 'skirmisher'), E('leo', 8, 'guardian')], reward: { credits: 1250, scrap: 180, steel: 360, xp: 400, science: 70 }, bonus: { turns: 17 } }),
   M('b4', 'boss', 'Командир фронта', 'Т-14 «Армата» с усиленной бронёй.', { arena: 'factory', weather: 'clear', diff: 1.35, fuel: 28, reqLevel: 22, reqRadar: 7, enemies: [E('t14', 12, 'boss')], reward: { credits: 3400, scrap: 480, steel: 900, xp: 1000, science: 300 }, bonus: { turns: 16 } }),
   M('b5', 'boss', 'Последний бой', 'Штаб противника: командир и его гвардия.', { arena: 'hills', weather: 'fog', diff: 1.4, fuel: 34, reqLevel: 28, reqRadar: 9, enemies: [E('t14', 14, 'boss'), E('challenger', 12, 'guardian'), E('pzh', 12, 'skirmisher')], reward: { credits: 6000, scrap: 800, steel: 1500, xp: 1800, science: 500 }, bonus: { turns: 22 } }),
+  ...sectors.map((sector) => sector.mission),
 ];
-export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((m) => [m.id, m]));
+export const TRAINING_MISSION = {
+  id: 'simulator', type: 'trial', name: 'Тренировочный симулятор', arena: 'factory', weather: 'clear',
+  reqLevel: 1, reqRadar: 0, fuel: 0, diff: .52, turnLimit: 14,
+  enemies: [{ tankId: 'if_4_0', level: 1, role: 'skirmisher' }], bonus: {}, reward: {},
+};
+export const MISSION_BY_ID = Object.fromEntries([...MISSIONS, TRAINING_MISSION].map((m) => [m.id, m]));
 export const ROLES = {
   assault: 'Штурмовик', guardian: 'Защитник', engineer: 'Инженер', skirmisher: 'Разведчик', boss: 'Командир',
 };
@@ -220,6 +234,22 @@ export const QUEST_TEMPLATES = [
   { tpl: 'boss', name: 'Охотник за гигантами', desc: () => 'Победите сильного противника', goals: [1], reward: () => ({ credits: 260, steel: 70, xp: 90 }), minLevel: 8 },
 ];
 
+export const SUPPLIES = [
+  { id: 'fuel_cache', title: 'Канистры с топливом', price: 180, limit: 2, reward: { fuel: 12 } },
+  { id: 'steel_bars', title: 'Партия стали', price: 220, limit: 2, reward: { steel: 150 } },
+  { id: 'salvage', title: 'Запас металлолома', price: 190, limit: 2, reward: { scrap: 80 } },
+  { id: 'survey_data', title: 'Архив измерений', price: 250, limit: 1, reward: { science: 50 } },
+];
+
+const fullSeries = [...new Set(fictionalTanks.map((tank) => tank.collection))].map((series, i) => ({
+  id: `series_${i}`, metric: `series:${series}`, goal: fictionalTanks.filter((tank) => tank.collection === series).length,
+  name: `Полная серия «${series}»`, desc: `Соберите все вымышленные машины серии «${series}».`,
+  reward: { credits: 2200 + i * 120, steel: 350, science: 200, xp: 900 },
+}));
+const secretAchievements = [
+  { id: 'sealed_01', secret: true, metric: 'sectorClears', goal: 25, name: 'За краем карты', desc: 'Одержите победу хотя бы один раз в каждом секторе мира.', reward: { credits: 4500, science: 300, xp: 1600 } },
+  { id: 'sealed_02', secret: true, metric: 'weeklyClaims', goal: 12, name: 'Двенадцать ротаций', desc: 'Выполните 12 еженедельных целей.', reward: { credits: 2000, steel: 500, xp: 900 } },
+];
 export const ACHIEVEMENTS = [
   { id: 'first-blood', name: 'Первая кровь', desc: 'Одержите первую победу', metric: 'wins', goal: 1, reward: { credits: 100 } },
   { id: 'fighter', name: 'В строю', desc: 'Завершите 10 сражений', metric: 'battles', goal: 10, reward: { credits: 200, scrap: 40 } },
@@ -233,6 +263,9 @@ export const ACHIEVEMENTS = [
   { id: 'giant-slayer', name: 'Убийца гигантов', desc: 'Победите сильного противника', metric: 'bossWins', goal: 1, reward: { credits: 800, steel: 200, scrap: 80 } },
   { id: 'colonel', name: 'Полковник', desc: 'Достигните 10 уровня командира', metric: 'commander', goal: 10, reward: { credits: 1200, steel: 300 } },
   { id: 'mechanic', name: 'Механик-энтузиаст', desc: 'Улучшите танки 10 раз', metric: 'upgrades', goal: 10, reward: { credits: 350, scrap: 70 } },
+  ...overhaulAchievements,
+  ...fullSeries,
+  ...secretAchievements,
 ];
 
 // ---------- Обучение и ежедневный бонус ----------
@@ -318,18 +351,40 @@ export const SEASON_NAMES = ['Январь', 'Февраль', 'Март', 'Ап
 export const seasonTitle = (key) => `${SEASON_NAMES[Number(key.slice(5, 7)) - 1]} ${key.slice(0, 4)}`;
 
 // ---------- Бесплатный сезонный пропуск ----------
-export const PASS = { levels: 30, xpPerLevel: 100, xp: { win: 10, loss: 5, pvp: 15, quest: 20, weekly: 100, tutorial: 0 } };
+const PASS_EPOCH = Date.UTC(2025, 0, 1);
+const PASS_DURATION = 30 * 86_400_000;
+export function passPeriod(now) {
+  const number = Math.floor((now - PASS_EPOCH) / PASS_DURATION) + 1;
+  return { season: `pass-${number}`, endsAt: PASS_EPOCH + number * PASS_DURATION };
+}
+export const passTitle = (key) => key.startsWith('pass-') ? `Оперативный цикл №${key.slice(5)}` : seasonTitle(key);
+export const passXpAt = (level) => Math.min(level, 30) * 100 + Math.max(0, level - 30) * 40;
+export const PASS = { levels: 100, xpPerLevel: 100, xp: { win: 10, loss: 5, pvp: 15, quest: 20, weekly: 100, tutorial: 0 } };
 const passReward = (l) => {
-  const r = { credits: 150 + 30 * l };
-  if (l % 2 === 0) r.steel = 60 + 12 * l;
-  if (l % 3 === 0) r.scrap = 20 + 5 * l;
-  if (l % 5 === 0) r.science = 20 + 4 * l;
+  const r = { credits: 150 + 30 * Math.min(l, 30) };
+  if (l % 2 === 0) r.steel = 60 + 12 * Math.min(l, 30);
+  if (l % 3 === 0) r.scrap = 20 + 5 * Math.min(l, 30);
+  if (l % 5 === 0) r.science = 20 + 4 * Math.min(l, 30);
   if (l % 4 === 0) r.fuel = 10;
   return r;
 };
+export const PROFILE_STYLE = {
+  avatar: [
+    { id: 'commander', name: 'Командир', icon: 'profile' },
+    { id: 'sentinel', name: 'Дозорный', icon: 'radar' },
+    { id: 'relay', name: 'Ретранслятор', icon: 'power' },
+  ],
+  frame: [
+    { id: 'factory', name: 'Сталь' }, { id: 'alloy', name: 'Сплав' }, { id: 'amber', name: 'Янтарь' },
+  ],
+  title: [
+    { id: 'rank', name: 'Звание командира' }, { id: 'frontier', name: 'Страж рубежа' }, { id: 'pathfinder', name: 'Картограф' },
+  ],
+};
+export const PROFILE_DEFAULT = { avatar: 'commander', frame: 'factory', title: 'rank' };
 export const PASS_REWARDS = Array.from({ length: PASS.levels }, (_, i) => {
   const level = i + 1; const reward = passReward(level);
-  const extra = { 10: { cosmetic: 'camo:night' }, 20: { cosmetic: 'emblem:dragon' }, 30: { cosmetic: 'camo:gold', title: true } }[level];
+  const extra = { 10: { cosmetic: 'camo:night' }, 20: { cosmetic: 'emblem:dragon' }, 30: { cosmetic: 'camo:gold', tank: 'ob279' }, 40: { avatar: 'sentinel' }, 55: { frame: 'alloy' }, 70: { title: 'frontier' }, 80: { avatar: 'relay' }, 90: { frame: 'amber' }, 97: { title: 'pathfinder' }, 100: { tank: 'if_6_10' } }[level];
   return { level, reward, ...(extra || {}) };
 });
 

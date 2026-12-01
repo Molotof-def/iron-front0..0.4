@@ -1,6 +1,6 @@
 {
   "name": "iron-front",
-  "version": "2.4.0",
+  "version": "2.0.0-overhaul.1",
   "private": true,
   "type": "module",
   "scripts": {

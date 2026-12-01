@@ -1,3 +1,4 @@
+import { TankPhoto } from '../components/TankPhoto';
 import { useEffect, useMemo, useState } from 'react';
 import { CrewPanel } from '../components/Crew';
 import { ItemsPanel, ModulesPanel } from '../components/Gear';
@@ -9,8 +10,8 @@ import { useNav } from '../state/nav';
 import { duration, focusPanel, rarityClass } from '../lib/format';
 import type { TankClass, TankCfg, TankView } from '../types';
 
-type Filter = 'all' | 'owned' | 'available' | TankClass;
-const FILTERS: [Filter, string][] = [['all', 'Все'], ['owned', 'В ангаре'], ['available', 'Доступны'], ['light', 'ЛТ'], ['medium', 'СТ'], ['heavy', 'ТТ'], ['td', 'ПТ'], ['arty', 'САУ']];
+type Filter = 'all' | 'owned' | 'available' | 'favorite' | TankClass;
+const FILTERS: [Filter, string][] = [['all', 'Все'], ['favorite', 'Избранное'], ['owned', 'В ангаре'], ['available', 'Доступны'], ['light', 'ЛТ'], ['medium', 'СТ'], ['heavy', 'ТТ'], ['td', 'ПТ'], ['arty', 'САУ']];
 const MAXES = { hp: 300, armor: 70, attack: 100, mobility: 70 };
 
 export function HangarScreen() {
@@ -18,13 +19,17 @@ export function HangarScreen() {
   const { focus } = useNav();
   const [filter, setFilter] = useState<Filter>('all');
   const [sel, setSel] = useState<string>(focus || view.squad[0] || 't34');
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
   const [cmp, setCmp] = useState<string | null>(null);
+  const [photo, setPhoto] = useState(false);
   const [cmpOpen, setCmpOpen] = useState(false);
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
 
   const rows = useMemo(() => config.tanks.map((c) => ({ c, v: view.tanks.find((t) => t.id === c.id) as TankView })), [config, view.tanks]);
-  const shown = rows.filter(({ c, v }) => filter === 'all' || (filter === 'owned' ? v.owned : filter === 'available' ? !v.owned && !v.problem : c.class === filter))
+  const shown = rows.filter(({ c, v }) => (filter === 'all' || (filter === 'owned' ? v.owned : filter === 'available' ? !v.owned && !v.problem : filter === 'favorite' ? v.favorite : c.class === filter)) && `${c.name} ${c.collection ?? ''} ${c.rarity}`.toLowerCase().includes(query.trim().toLowerCase()))
     .sort((a, b) => Number(b.v.owned) - Number(a.v.owned) || a.c.tier - b.c.tier);
+  const activePage = Math.min(page, Math.max(0, Math.ceil(shown.length / 18) - 1));
   const cur = rows.find((r) => r.c.id === sel) ?? rows[0];
   const other = cmp ? rows.find((r) => r.c.id === cmp) : null;
   const inSquad = view.squad.includes(cur.c.id);
@@ -45,18 +50,22 @@ export function HangarScreen() {
         <p className="muted small">{config.classes[cur.c.class].role}: {config.classes[cur.c.class].desc}</p>
         <TankStats cfg={cur.c} v={cur.v} />
         {cur.v.owned ? <OwnedActions v={cur.v} cfg={cur.c} inSquad={inSquad} toggleSquad={toggleSquad} /> : <ProduceBlock v={cur.v} cfg={cur.c} />}
-        <Btn variant="ghost" icon="info" onClick={() => { setCmp(cmp ?? rows.find((r) => r.c.id !== cur.c.id && r.v.owned)?.c.id ?? null); setCmpOpen(true); }}>Сравнить</Btn>
+        <Btn variant="ghost" icon="info" onClick={() => { setCmp(cmp ?? rows.find((r) => r.c.id !== cur.c.id && r.v.owned)?.c.id ?? rows.find((r) => r.c.id !== cur.c.id)?.c.id ?? null); setCmpOpen(true); }}>Сравнить</Btn>
+        <Btn variant="ghost" icon="info" onClick={() => setPhoto(true)}>Фоторежим</Btn>
+        <Btn variant="ghost" icon="star" onClick={() => act('tank/favorite', { tankId: cur.c.id })}>{cur.v.favorite ? 'Убрать из избранного' : 'В избранное'}</Btn>
+        {cur.v.owned && <p className="small muted">С начала обновления: боёв {cur.v.battles} · побед {cur.v.wins}</p>}
         <p className="muted small hist">{cur.c.history}</p>
       </Panel>
 
       {cur.v.owned && <div className="crew hangar-extra"><CrewPanel cfg={cur.c} v={cur.v} /><ModulesPanel cfg={cur.c} v={cur.v} /><ItemsPanel /></div>}
 
       <Panel className="collection" title="Коллекция" icon="star" right={<span className="muted small">{view.tanks.filter((t) => t.owned).length}/{config.tanks.length}</span>}>
-        <div className="filters" role="tablist">{FILTERS.map(([k, n]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{n}</button>)}</div>
+        <label className="field">Поиск техники<input value={query} onChange={(event) => { setQuery(event.target.value); setPage(0); }} placeholder="Название, серия или редкость" /></label>
+        <div className="filters">{FILTERS.map(([k, n]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => { setFilter(k); setPage(0); }}>{n}</button>)}</div>
         {view.produceQueue.length > 0 && <div className="queue-box">{view.produceQueue.map((q) => <div key={q.id}><span className="small">Производство: {config.tanks.find((t) => t.id === q.tankId)?.name}</span><TimerBar startedAt={q.startedAt} endsAt={q.endsAt} /></div>)}</div>}
         {shown.length === 0 ? <Empty>В этой категории пока ничего нет.</Empty> : (
           <ul className="cards">
-            {shown.map(({ c, v }) => (
+            {shown.slice(activePage * 18, (activePage + 1) * 18).map(({ c, v }) => (
               <li key={c.id}>
                 <button className={`tcard ${sel === c.id ? 'on' : ''} ${rarityClass(c.rarity)} ${v.owned ? '' : 'unowned'}`} onClick={() => { setSel(c.id); focusPanel('tank-detail'); }}>
                   <TankArt cls={c.class} shape={c.shape} size={112} camoId={v.cosmetic && v.cosmetic.camo !== 'default' ? v.cosmetic.camo : undefined} emblemId={v.cosmetic && v.cosmetic.emblem !== 'none' ? v.cosmetic.emblem : undefined} />
@@ -67,8 +76,10 @@ export function HangarScreen() {
             ))}
           </ul>
         )}
+        {shown.length > 18 && <div className="pager"><Btn variant="ghost" disabled={activePage === 0} onClick={() => setPage(activePage - 1)}>Назад</Btn><span>{activePage + 1} / {Math.ceil(shown.length / 18)}</span><Btn variant="ghost" disabled={(activePage + 1) * 18 >= shown.length} onClick={() => setPage(activePage + 1)}>Далее</Btn></div>}
       </Panel>
 
+      {photo && <TankPhoto tank={cur.c} state={cur.v} onClose={() => setPhoto(false)} />}
       <Modal open={cmpOpen} title="Сравнение техники" onClose={() => setCmpOpen(false)}>
         <label className="field">Сравнить с:
           <select value={cmp ?? ''} onChange={(e) => setCmp(e.target.value)}>

@@ -14,7 +14,7 @@ export function buildConfig() {
     }),
     tanks: D.TANKS.map((t) => ({
       id: t.id, name: t.name, country: t.country, class: t.class, rarity: t.rarity, tier: t.tier, shape: t.shape,
-      desc: t.desc, history: t.history, special: t.special || null, base: { hp: t.hp, armor: t.armor, attack: t.attack, mobility: t.mobility },
+      desc: t.desc, collection: t.collection || null, history: t.history, special: t.special || null, base: { hp: t.hp, armor: t.armor, attack: t.attack, mobility: t.mobility },
       cost: t.cost, reqHangar: t.reqHangar, reqLevel: t.reqLevel, reqTech: t.reqTech,
     })),
     techs: D.TECHS.map((t) => ({ id: t.id, branch: t.branch, name: t.name, desc: t.desc, req: t.req, lab: t.lab, cost: t.cost })),
@@ -23,15 +23,17 @@ export function buildConfig() {
     arenas: D.ARENAS,
     weather: D.WEATHER,
     roles: D.ROLES,
-    achievements: D.ACHIEVEMENTS.map((a) => ({ id: a.id, name: a.name, desc: a.desc, goal: a.goal, reward: a.reward })),
-    resources: D.RESOURCES,
+    achievements: D.ACHIEVEMENTS.map((a) => a.secret
+      ? { id: a.id, name: 'Секретное достижение', desc: 'Условие откроется после выполнения.', goal: 1, reward: {}, secret: true }
+      : { id: a.id, name: a.name, desc: a.desc, goal: a.goal, reward: a.reward }),
+    resources: D.RESOURCES, supplies: D.SUPPLIES,
     levelGrowth: D.LEVEL_GROWTH,
     tutorial: D.TUTORIAL.map((t) => ({ id: t.id, title: t.title, text: t.text, screen: t.screen, reward: t.reward })),
     dailyBonus: D.DAILY_BONUS,
     items: D.ITEMS, modules: D.MODULES.map((m) => ({ id: m.id, name: m.name, desc: m.desc })), moduleMax: D.MODULE_MAX,
     campaign: D.CAMPAIGN.map((c) => ({ id: c.id, title: c.title, intro: c.intro, reward: c.reward, stages: c.stages.map((st) => st.id) })),
     raid: D.RAID, war: { minPoints: D.WAR.minPoints, bands: D.WAR.bands },
-    ranks: D.RANKS,
+    ranks: D.RANKS, profileStyle: D.PROFILE_STYLE,
     crew: D.CREW,
     skills: Object.fromEntries(Object.keys(D.CLASSES).map((c) => [c, D.skillsFor(c).map((k) => ({ id: k.id, name: k.name, desc: k.desc, max: k.max }))])),
     camos: D.CAMOS.map((c) => ({ id: c.id, name: c.name, text: c.text })),
@@ -97,7 +99,13 @@ function pvpView(state, now) {
   };
 }
 function passView(state, now) {
-  return { season: state.pass.season, seasonTitle: D.seasonTitle(state.pass.season), endsAt: D.seasonEndsAt(now), xp: state.pass.xp, level: E.passLevel(state), claimed: state.pass.claimed };
+  const level = E.passLevel(state);
+  return { season: state.pass.season, seasonTitle: state.pass.title || D.passTitle(state.pass.season), endsAt: state.pass.endsAt || D.passPeriod(now).endsAt,
+    rewards: Object.fromEntries(Object.entries(state.pass.rewards || {}).map(([tier, reward]) =>
+      [tier, { reward: Object.fromEntries(Object.entries(reward).filter(([key]) => D.RESOURCES.includes(key) || key === 'xp')), tank: reward.tank, cosmetic: reward.cosmetic, avatar: reward.avatar, frame: reward.frame, title: reward.title }])),
+    xp: state.pass.xp, level, xpFloor: D.passXpAt(level), xpNext: D.passXpAt(level + 1), claimed: state.pass.claimed,
+    history: (state.pass.history || []).map((r) => ({ ...r, title: r.title || D.passTitle(r.season) })) };
+
 }
 function cosmeticsView(state) {
   const mark = (list) => list.map((c) => ({ id: c.id, unlocked: E.cosmeticUnlocked(state, c), progress: c.req ? Math.min(c.req.goal, E.cosmeticMetric(state, c.req.metric)) : 0, goal: c.req ? c.req.goal : 0 }));
@@ -116,7 +124,7 @@ export function buildView(state, now, opts = {}) {
   const resources = Object.fromEntries(D.RESOURCES.map((k) => [k, Math.floor(state.res[k] + 1e-9)]));
 
   const buildings = D.BUILDING_ORDER.map((id) => {
-    const def = D.BUILDINGS[id]; const lvl = state.buildings[id];
+    const def = D.BUILDINGS[id]; const lvl = state.buildings[id] ?? 0;
     const queued = state.buildQueue.find((q) => q.building === id) || null;
     const to = lvl + 1;
     const next = lvl >= def.maxLevel ? null : {
@@ -134,7 +142,7 @@ export function buildView(state, now, opts = {}) {
     const produce = owned ? null : state.produceQueue.find((q) => q.tankId === def.id) || null;
     const upCost = owned && owned.level < maxLvl ? D.upgradeCost(def, owned.level) : null;
     return {
-      id: def.id, owned: Boolean(owned), level: owned ? owned.level : 0,
+      id: def.id, favorite: (state.favorites || []).includes(def.id), battles: owned?.battles || 0, wins: owned?.wins || 0, owned: Boolean(owned), level: owned ? owned.level : 0,
       stats: tankStats(def, lvl, tb),
       nextStats: owned && owned.level < maxLvl ? tankStats(def, lvl + 1, tb) : null,
       crew: owned ? E.crewInfo(owned, def.class) : null,
@@ -160,21 +168,24 @@ export function buildView(state, now, opts = {}) {
 
   const quests = state.daily.quests.map((q) => {
     const t = E.questTemplate(q.tpl);
-    return { id: q.id, name: t.name, desc: t.desc(q.goal), goal: q.goal, progress: q.progress, claimed: q.claimed, reward: t.reward(q.goal) };
+    return { id: q.id, name: t.name, desc: t.desc(q.goal), goal: q.goal, progress: q.progress, claimed: q.claimed, reward: E.questReward(state, q.tpl, q.goal) };
   });
   const achievements = D.ACHIEVEMENTS.map((a) => {
     const value = Math.min(a.goal, E.achievementValue(state, a.metric));
-    return { id: a.id, value, claimed: state.achievementsClaimed.includes(a.id) };
+    if (a.secret && value < a.goal) return { id: a.id, value: 0, claimed: false };
+    return { id: a.id, value, ...(a.secret ? { revealed: { name: a.name, desc: a.desc, goal: a.goal, reward: a.reward } } : {}), claimed: state.achievementsClaimed.includes(a.id) };
   });
 
   return {
-    serverTime: now, timeScale: ts, nickname: state.nickname,
+    profileStyle: { ...D.PROFILE_DEFAULT, ...state.profileStyle },
+    profileUnlocks: Object.fromEntries(Object.entries(D.PROFILE_DEFAULT).map(([k, id]) => [k, [id, ...(state.profileUnlocks?.[k] || [])]])),
+    matchHistory: state.matchHistory || [], serverTime: now, timeScale: ts, nickname: state.nickname,
     commander: { level, rank: D.rankFor(level), xp: state.xp, xpBase, xpNext: level >= D.MAX_COMMANDER_LEVEL ? xpBase : xpNext },
-    resources, caps, rates: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Math.round(v * 10) / 10])),
+    resources, caps, supplies: state.supplies?.day === E.dayKey(now) ? state.supplies.counts : {}, rates: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Math.round(v * 10) / 10])),
     power, bonuses,
     base: {
       level: hq, buildSlots: D.buildSlots(hq), productionSlots: D.productionSlots(hangar), researchSlots: D.researchSlots(state.buildings.lab),
-      garage: { used: Object.keys(state.tanks).length + state.produceQueue.length, capacity: D.garageCapacity(hangar) },
+      garage: { used: Object.keys(state.tanks).length + state.produceQueue.length, capacity: D.garageCapacity(hangar, state.buildings.archive) },
       squadLimit: D.squadLimit(hangar), maxTankLevel: D.maxTankLevel(state.buildings.training),
       freeRepairs: D.freeRepairs(state.buildings.repair), intel,
     },

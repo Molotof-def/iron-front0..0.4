@@ -1,3 +1,4 @@
+import { tg } from '../lib/telegram';
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Screen } from '../types';
@@ -14,7 +15,7 @@ const SCREENS: Screen[] = ['base', 'hangar', 'build', 'research', 'battle', 'que
 export function NavProvider({ children }: { children: ReactNode }) {
   const initial = (): Screen => {
     const h = window.location.hash.replace('#', '') as Screen;
-    return SCREENS.includes(h) ? h : 'base';
+    return SCREENS.includes(h) ? h : /^friend_\d+$/.test(tg()?.initDataUnsafe?.start_param || '') ? 'profile' : 'base';
   };
   const [state, setState] = useState<{ screen: Screen; focus: string | null }>({ screen: initial(), focus: null });
   const go = useCallback((screen: Screen, focus: string | null = null) => {

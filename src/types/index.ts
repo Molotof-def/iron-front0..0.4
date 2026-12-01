@@ -2,8 +2,8 @@
 export type ResourceKey = 'credits' | 'scrap' | 'steel' | 'fuel' | 'science';
 export type Resources = Record<ResourceKey, number>;
 export type TankClass = 'light' | 'medium' | 'heavy' | 'td' | 'arty';
-export type Rarity = 'Обычная' | 'Редкая' | 'Эпическая' | 'Легендарная';
-export type BuildingId = 'hq' | 'hangar' | 'factory' | 'storage' | 'lab' | 'repair' | 'training' | 'radar';
+export type Rarity = 'Обычная' | 'Редкая' | 'Эпическая' | 'Легендарная' | 'Необычная' | 'Мифическая' | 'Эксклюзивная';
+export type BuildingId = 'hq' | 'hangar' | 'factory' | 'storage' | 'lab' | 'repair' | 'training' | 'radar' | 'archive' | 'operations' | 'seasonal' | 'liaison';
 export type MissionType = 'recon' | 'defense' | 'capture' | 'trial' | 'boss' | 'campaign';
 export type Problem = { code: string; message: string } | null;
 export type Cost = Partial<Resources>;
@@ -12,22 +12,28 @@ export type Stats4 = { hp: number; armor: number; attack: number; mobility: numb
 export interface ClassCfg { name: string; short: string; role: string; desc: string }
 export interface BuildingCfg { id: BuildingId; name: string; category: string; desc: string; maxLevel: number; power: number }
 export interface TankCfg {
+  collection: string | null;
   id: string; name: string; country: string; class: TankClass; rarity: Rarity; tier: number; shape: number;
   desc: string; history: string; special: { text: string } | null; base: Stats4; cost: Cost; reqHangar: number; reqLevel: number; reqTech: string | null;
 }
 export interface TechCfg { id: string; branch: string; name: string; desc: string; req: string | null; lab: number; cost: Cost }
-export interface AchievementCfg { id: string; name: string; desc: string; goal: number; reward: Cost & { xp?: number } }
+export interface AchievementCfg { secret?: boolean; id: string; name: string; desc: string; goal: number; reward: Cost & { xp?: number } }
+export type ProfileStyleKind = 'avatar' | 'frame' | 'title';
+export type ProfileStyle = Record<ProfileStyleKind, string>;
+export interface ProfileAsset { id: string; name: string; icon?: string }
 export interface GameConfig {
+  profileStyle: Record<ProfileStyleKind, ProfileAsset[]>;
+  supplies: { id: string; title: string; price: number; limit: number; reward: Cost }[];
   version: number; classes: Record<TankClass, ClassCfg>; buildings: BuildingCfg[]; tanks: TankCfg[]; techs: TechCfg[];
   branches: Record<string, string>; missionTypes: Record<MissionType, { name: string; desc: string }>;
-  arenas: Record<string, { name: string; desc: string }>; weather: Record<string, { name: string; desc: string }>;
+  arenas: Record<string, { name: string; desc: string; region?: string; band?: number; node?: number; palette?: string[] }>; weather: Record<string, { name: string; desc: string }>;
   roles: Record<string, string>; achievements: AchievementCfg[]; resources: ResourceKey[]; levelGrowth: number;
   tutorial: TutorialStepCfg[]; dailyBonus: (Cost & { xp?: number })[];
   referral: { qualifyLevel: number; perFriend: Cost; welcome: Cost };
   ranks: [number, string][]; crew: { xpPerPoint: number; maxPoints: number; respecPerPoint: number };
   skills: Record<TankClass, { id: string; name: string; desc: string; max: number }[]>;
   camos: { id: string; name: string; text: string }[]; emblems: { id: string; name: string; text: string }[];
-  pass: { levels: number; xpPerLevel: number; rewards: { level: number; reward: Cost & { xp?: number }; cosmetic?: string; title?: boolean }[] };
+  pass: { levels: number; xpPerLevel: number; rewards: { level: number; reward: Cost & { xp?: number }; cosmetic?: string; tank?: string; avatar?: string; frame?: string; title?: string }[] };
   pvpTiers: { id: string; name: string; min: number; reward: Cost }[];
   pvp: { dailyTickets: number; minLevel: number; win: Cost & { xp?: number }; loss: Cost & { xp?: number } };
   clan: { minLevel: number; maxMembers: number; goalPerMember: number; reward: Cost; minName: number; maxName: number };
@@ -50,6 +56,7 @@ export interface BuildingView {
 }
 export interface CrewInfo { xp: number; points: number; spent: number; free: number; skills: Record<string, number>; nextAt: number | null }
 export interface TankView {
+  favorite: boolean; battles: number; wins: number;
   crew: CrewInfo | null; cosmetic: { camo: string; emblem: string } | null;
   modules: { id: string; level: number; cost: Cost | null; needLab: number; blocked: string | null }[] | null;
   id: string; owned: boolean; level: number; stats: Stats4; nextStats: Stats4 | null; upgradeCost: Cost | null;
@@ -79,6 +86,10 @@ export interface QuestView { id: string; name: string; desc: string; goal: numbe
 export interface GameEvent { id: number; t: number; kind: string; text: string }
 
 export interface GameView {
+  profileStyle: ProfileStyle; profileUnlocks: Record<ProfileStyleKind, string[]>;
+  supplies: Record<string, number>;
+  indicators?: { friends: number; invites: number; mail: number } | null;
+  matchHistory: { id: string; title: string; status: string; at: number }[];
   serverTime: number; timeScale: number; nickname: string;
   commander: { level: number; rank: string; xp: number; xpBase: number; xpNext: number };
   resources: Resources; caps: { steel: number; scrap: number; fuel: number }; rates: Resources;
@@ -89,7 +100,7 @@ export interface GameView {
   };
   buildings: BuildingView[]; buildQueue: BuildQueueItem[]; produceQueue: ProduceQueueItem[]; researchQueue: ResearchQueueItem[];
   tanks: TankView[]; techs: TechView[]; missions: MissionView[]; squad: string[]; battle: BattleView | null;
-  quests: QuestView[]; questsResetAt: number; achievements: { id: string; value: number; claimed: boolean }[];
+  quests: QuestView[]; questsResetAt: number; achievements: { id: string; value: number; claimed: boolean; revealed?: Omit<AchievementCfg, 'id' | 'secret'> }[];
   tutorial: { step: number; total: number; done: boolean; ready: boolean };
   bonus: { available: boolean; streak: number; nextDay: number };
   weekly: WeeklyView; notify: boolean; notifyTypes: NotifyTypes; referral: ReferralView;
@@ -119,14 +130,14 @@ export interface PvpView {
   minLevel: number; defenseIds: string[]; defense: DefenseUnit[]; power: number;
   prev: { season: string; title: string; rating: number; tier: { id: string; name: string; reward: Cost }; claimed: boolean } | null;
 }
-export interface PassView { season: string; seasonTitle: string; endsAt: number; xp: number; level: number; claimed: number[] }
+export interface PassView { rewards: Record<string, { reward: Cost & { xp?: number }; tank?: string; cosmetic?: string; avatar?: string; frame?: string; title?: string }>; xpFloor: number; xpNext: number; history: { season: string; title: string; endsAt: number; level: number; claimed: number }[]; season: string; seasonTitle: string; endsAt: number; xp: number; level: number; claimed: number[] }
 export interface Opponent {
   id: string; nickname: string; level: number; rating: number; bot: boolean; power: number;
   units: { tankId: string; name: string; cls: TankClass; shape: number; level: number; hp: number; attack: number; armor: number; camo: string; emblem: string }[];
 }
-export interface ClanMember { nickname: string; level: number; points: number; leader: boolean; me: boolean }
+export interface ClanMember { gameId?: string; officer?: boolean; nickname: string; level: number; points: number; leader: boolean; me: boolean }
 export interface ClanWar { liveRank: number | null; clans: number; prev: { rank: number; pts: number; clans: number; band: string; reward: Cost } | null }
 export interface TopRow { rank: number; nickname: string; level: number; value: number }
-export interface ClanInfo { war: ClanWar | null; id: string; name: string; tag: string; total: number; goal: number; maxMembers: number; members: ClanMember[]; weekEndsAt: number }
-export interface ClanListRow { id: string; name: string; tag: string; members: number; points: number }
-export interface ClanData { clan: ClanInfo | null; list: ClanListRow[]; minLevel: number; unavailable?: boolean }
+export interface ClanInfo { approval?: boolean; emblem?: string; description?: string; war: ClanWar | null; id: string; name: string; tag: string; total: number; goal: number; maxMembers: number; members: ClanMember[]; weekEndsAt: number }
+export interface ClanListRow { approval?: boolean; emblem?: string; description?: string; id: string; name: string; tag: string; members: number; points: number }
+export interface ClanData { requested?: boolean; clan: ClanInfo | null; list: ClanListRow[]; minLevel: number; unavailable?: boolean }

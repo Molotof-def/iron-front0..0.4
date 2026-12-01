@@ -1,12 +1,13 @@
 import http from 'node:http';
-import { readFileSync, existsSync, createReadStream } from 'node:fs';
+import { readFileSync, existsSync, statSync, createReadStream } from 'node:fs';
 import { resolve, extname, normalize, sep } from 'node:path';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { validateInitData, devUser, createRateLimiter } from './auth.mjs';
-import { runMigrations } from './db/migrations.mjs';
+import { MIGRATIONS, runMigrations } from './db/migrations.mjs';
 import { createPgStore } from './store/pg-store.mjs';
 import { createFileStore } from './store/file-store.mjs';
 import { withEnsure } from './store/with-ensure.mjs';
+import { createOperations } from './operations.mjs';
 import { createGameApi, summarize } from './api.mjs';
 import { createNotifier } from './notifier.mjs';
 import { createState } from './game/legacy.mjs';
@@ -31,7 +32,7 @@ const IS_PROD = process.env.NODE_ENV === 'production';
 const ALLOW_DEV_AUTH = process.env.ALLOW_DEV_AUTH !== 'false';
 // Ускорение таймеров только для локальной проверки; в production всегда 1.
 const TIME_SCALE = IS_PROD ? 1 : Math.min(600, Math.max(1, Number(process.env.GAME_TIME_SCALE) || 1));
-const VERSION = '2.4.0';
+const VERSION = '2.0.0-overhaul.1';
 const MAX_BODY = 256 * 1024;
 // pg подключается только при наличии DATABASE_URL, поэтому локальная разработка работает и без базы.
 const Pool = DATABASE_URL ? (await import('pg')).default.Pool : null;
@@ -72,7 +73,11 @@ function readBody(req) {
       }
     });
     req.on('end', () => {
-      try { resolveBody(body ? JSON.parse(body) : {}); }
+      try {
+        const payload = body ? JSON.parse(body) : {};
+        if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('invalid_json');
+        resolveBody(payload);
+      }
       catch { reject(Object.assign(new Error('invalid_json'), { status: 400 })); }
     });
     req.on('error', reject);
@@ -92,7 +97,7 @@ async function ensureDatabase() {
   if (dbReady) return true;
   migrating ??= runMigrations(pool).finally(() => { migrating = null; });
   schemaLevel = await migrating;
-  dbReady = true;
+  dbReady = schemaLevel === MIGRATIONS.at(-1).version;
   dbError = '';
   return true;
 }
@@ -184,9 +189,12 @@ if (pool) {
 }
 const recentErrors = [];
 const noteError = (msg) => { recentErrors.unshift({ t: new Date().toISOString(), msg: String(msg).slice(0, 300) }); recentErrors.length = Math.min(recentErrors.length, 20); };
+const limiter = createRateLimiter({ windowMs: 10_000, max: 60 });
+const adminIds = new Set((process.env.ADMIN_IDS || '').split(/[\s,]+/).filter((id) => /^[1-9]\d{0,15}$/.test(id)));
+const operations = createOperations({ pool, store: gameStore, ensureDatabase, schemaLevel: () => schemaLevel, authenticate: authenticatedUser, adminIds, limiter });
 const gameApi = createGameApi({
-  adminToken: process.env.ADMIN_TOKEN || '', getErrors: () => recentErrors,
-  store: gameStore, authenticate: authenticatedUser, botUsername: () => botUsername || null, limiter: createRateLimiter({ windowMs: 10_000, max: 60 }), timeScale: TIME_SCALE,
+  guard: operations.guard, indicators: operations.indicators,
+  store: gameStore, authenticate: authenticatedUser, botUsername: () => botUsername || null, limiter, timeScale: TIME_SCALE,
 });
 
 const server = http.createServer(async (req, res) => {
@@ -207,10 +215,10 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === '/api/health' && req.method === 'GET') {
       let database = pool ? 'checking' : 'not_configured';
       if (pool) {
-        try { await ensureDatabase(); await pool.query('SELECT 1'); database = 'connected'; }
+        try { await ensureDatabase(); await pool.query('SELECT 1'); database = dbReady ? 'connected' : 'migrations_pending'; }
         catch (error) { database = 'error'; dbError = String(error.message).slice(0, 180); }
       }
-      return send(res, 200, { ok: true, service: 'iron-front-api', version: VERSION, game: gameStore ? gameStore.kind : 'unavailable', devAuth: !IS_PROD && ALLOW_DEV_AUTH, timeScale: TIME_SCALE, telegramBot: botState, telegramConfigured: Boolean(TOKEN), miniAppUrlConfigured: Boolean(MINI_APP_URL), database, databaseError: process.env.NODE_ENV === 'production' ? undefined : dbError });
+      return send(res, IS_PROD && database !== 'connected' ? 503 : 200, { ok: !IS_PROD || database === 'connected', service: 'iron-front-api', version: VERSION, game: gameStore ? gameStore.kind : 'unavailable', devAuth: !IS_PROD && ALLOW_DEV_AUTH, timeScale: TIME_SCALE, telegramBot: botState, telegramConfigured: Boolean(TOKEN), miniAppUrlConfigured: Boolean(MINI_APP_URL), database, databaseError: process.env.NODE_ENV === 'production' ? undefined : dbError });
     }
     if (url.pathname === '/api/telegram/webhook' && req.method === 'POST') {
       if (!USE_WEBHOOK || !TOKEN) return send(res, 404, { error: 'not_found' });
@@ -228,7 +236,7 @@ const server = http.createServer(async (req, res) => {
       if (!user) return send(res, 401, { error: 'telegram_auth_invalid', message: 'Не удалось проверить Telegram. Открой игру из Telegram.' });
       return send(res, 200, { ok: true, user: { id: user.id, username: user.username, firstName: user.firstName } });
     }
-    const gameResult = await gameApi(req, url, readBody);
+    const gameResult = await operations.handle(req, url, readBody) ?? await gameApi(req, url, readBody);
     if (gameResult) {
       if (gameResult.status === 304) { res.writeHead(304, gameResult.headers); return res.end(); }
       if (gameResult.raw) { res.writeHead(gameResult.status, { 'Content-Type': 'application/json; charset=utf-8', ...gameResult.headers }); return res.end(gameResult.raw); }
@@ -260,15 +268,14 @@ const server = http.createServer(async (req, res) => {
       const requested = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\]|\.\.(?:[/\\]|$))+/, '');
       const candidate = resolve(dist, requested || 'index.html');
       const safePath = candidate.startsWith(dist + sep) || candidate === resolve(dist, 'index.html');
-      const file = safePath && existsSync(candidate) ? candidate : resolve(dist, 'index.html');
+      const file = candidate !== dist && safePath && statSync(candidate, { throwIfNoEntry: false })?.isFile() ? candidate : resolve(dist, 'index.html');
       if (existsSync(file)) {
-        res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Cache-Control': file.endsWith('index.html') ? 'no-cache' : 'public, max-age=31536000, immutable' });
+        res.writeHead(200, { 'Content-Type': mime[extname(file)] || 'application/octet-stream', 'Cache-Control': file.startsWith(resolve(dist, 'assets') + sep) ? 'public, max-age=31536000, immutable' : 'no-cache' });
         return createReadStream(file).pipe(res);
       }
     }
     return send(res, 404, { error: 'not_found' });
   } catch (error) {
-    console.error('[api]', error);
     if (!error.status || error.status >= 500) noteError(`${req.method} ${url?.pathname ?? ''}: ${String(error?.message || error)}`);
     if (!error.status || error.status >= 500) console.error(`[server] ${req.method} ${url?.pathname ?? ''}:`, String(error?.stack || error).split('\n').slice(0, 4).join(' | ').slice(0, 600));
     return send(res, error.status || 500, { error: error.status === 400 ? 'invalid_request' : 'internal_error', message: error.status ? error.message : 'Внутренняя ошибка сервера.' });

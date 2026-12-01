@@ -1,3 +1,9 @@
+import { clanSchema } from './clan-schema.mjs';
+import { mailSchema } from './mail-schema.mjs';
+import { seasonSchema } from './season-schema.mjs';
+import { coopSchema } from './coop-schema.mjs';
+import { socialSchema } from './social-schema.mjs';
+
 // Версионированные миграции PostgreSQL. Только добавляют структуры: ничего не удаляют и не переписывают.
 export const MIGRATIONS = [
   {
@@ -92,6 +98,12 @@ export const MIGRATIONS = [
       ALTER TABLE iron_players ADD COLUMN IF NOT EXISTS clan_prev_week INTEGER NOT NULL DEFAULT -1;
     `,
   },
+  { version: 6, name: 'social_promo_admin', sql: socialSchema },
+  { version: 7, name: 'cooperative_operations', sql: coopSchema },
+  { version: 8, name: 'scheduled_pass_seasons', sql: seasonSchema },
+  { version: 9, name: 'tournament_rankings', sql: `CREATE INDEX IF NOT EXISTS iron_events_tournament_idx ON iron_events ((payload->>'mission'), created_at DESC) WHERE action = 'tournament_win';` },
+  { version: 10, name: 'broadcast_mail_and_feedback', sql: mailSchema },
+  { version: 11, name: 'clan_applications_and_roles', sql: clanSchema },
 ];
 
 /** Версии, без которых игра работать не может. Остальные — дополнительные функции: при сбое игра продолжает работать без них. */

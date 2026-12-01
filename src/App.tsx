@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import { tg } from './lib/telegram';
 import { Icon } from './components/Icon';
 import { AwayModal, HelpModal, TutorialBar } from './components/Guide';
 import { ToastHost } from './components/ui';
@@ -14,6 +15,8 @@ import { NavProvider, useNav } from './state/nav';
 import { RES_ORDER, RES_LABEL, compact } from './lib/format';
 import { ResIcon } from './components/ui';
 import type { Screen } from './types';
+
+const AdminScreen = lazy(() => import('./screens/AdminScreen').then((module) => ({ default: module.AdminScreen })));
 
 const NAV: { id: Screen; label: string; icon: string }[] = [
   { id: 'base', label: 'База', icon: 'base' },
@@ -34,13 +37,14 @@ function Shell() {
   const hintScreen: Screen | null = !tut.done && !tut.ready ? (config.tutorial[tut.step]?.screen ?? null) : null;
   const readyAchievements = config.achievements.filter((a) => { const st = view.achievements.find((x) => x.id === a.id); return Boolean(st && !st.claimed && st.value >= a.goal); }).length;
   const claimable = view.quests.filter((q) => !q.claimed && q.progress >= q.goal).length + readyAchievements;
-  const battleBadge = view.battle ? (view.battle.status === 'active' ? '!' : '★') : '';
-  const badge = (id: Screen): string => (id === 'quests' && claimable ? String(claimable) : id === 'battle' ? battleBadge : id === 'profile' && unread ? String(Math.min(unread, 9)) : '');
+  const battleBadge = view.battle ? (view.battle.status === 'active' ? '!' : '★') : String(view.indicators?.invites || '');
+  const profileBadge = unread + (view.indicators?.friends || 0) + (view.indicators?.mail || 0);
+  const badge = (id: Screen): string => (id === 'quests' && claimable ? String(claimable) : id === 'battle' ? battleBadge : id === 'profile' && profileBadge ? String(Math.min(profileBadge, 9)) : '');
 
   return (
     <div className="shell">
       <aside className="sidebar" aria-label="Навигация">
-        <div className="brand"><span className="brand-mark">IF</span><div><b>IRON FRONT</b><small>Командный центр</small></div></div>
+        <div className="brand"><span className="brand-mark">IF</span><div><b>IRON FRONT</b><small>GLOBAL OVERHAUL</small></div></div>
         <nav>
           {NAV.map((n) => (
             <button key={n.id} className={`nav-item ${screen === n.id ? 'on' : ''} ${hintScreen === n.id && screen !== n.id ? 'hint' : ''}`} onClick={() => go(n.id)} aria-current={screen === n.id ? 'page' : undefined}>
@@ -91,6 +95,7 @@ function Shell() {
 }
 
 export default function App() {
+  if (window.location.pathname.replace(/\/$/, '') === '/admin' || (tg()?.initDataUnsafe?.start_param === 'admin' && !new URLSearchParams(location.search).has('game'))) return <Suspense fallback={<div className="boot">Загрузка панели…</div>}><AdminScreen /></Suspense>;
   return (
     <GameProvider>
       <NavProvider>

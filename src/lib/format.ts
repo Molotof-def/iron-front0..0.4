@@ -17,7 +17,7 @@ export function duration(sec: number): string {
 export const costEntries = (c: Cost): [ResourceKey, number][] => RES_ORDER.filter((k) => (c[k] ?? 0) > 0).map((k) => [k, c[k] as number]);
 export const canAfford = (have: Record<ResourceKey, number>, c: Cost): boolean => costEntries(c).every(([k, v]) => have[k] >= v);
 export const pct = (v: number, max: number): number => (max <= 0 ? 0 : Math.max(0, Math.min(100, (v / max) * 100)));
-export const rarityClass = (r: string): string => ({ Обычная: 'r-common', Редкая: 'r-rare', Эпическая: 'r-epic', Легендарная: 'r-legend' } as Record<string, string>)[r] || 'r-common';
+export const rarityClass = (r: string): string => ({ Обычная: 'r-common', Необычная: 'r-uncommon', Мифическая: 'r-mythic', Эксклюзивная: 'r-exclusive', Редкая: 'r-rare', Эпическая: 'r-epic', Легендарная: 'r-legend' } as Record<string, string>)[r] || 'r-common';
 export const timeAgo = (ms: number, now: number): string => {
   const s = Math.max(0, Math.floor((now - ms) / 1000));
   if (s < 60) return 'только что';

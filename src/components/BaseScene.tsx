@@ -10,8 +10,12 @@ const PLOTS: Plot[] = [
   { id: 'lab', x: 562, y: 226, w: 150, h: 88, name: 'Лаборатория' },
   { id: 'repair', x: 200, y: 338, w: 150, h: 84, name: 'Ремонт' },
   { id: 'training', x: 450, y: 338, w: 150, h: 84, name: 'Полигон' },
+  { id: 'archive', x: 27, y: 458, w: 161, h: 75, name: 'Коллекция' },
+  { id: 'operations', x: 220, y: 458, w: 161, h: 75, name: 'Центр заданий' },
+  { id: 'seasonal', x: 411, y: 458, w: 161, h: 75, name: 'Сезонный центр' },
+  { id: 'liaison', x: 604, y: 458, w: 161, h: 75, name: 'Центр клана' },
 ];
-const ROADS = 'M400 190 L400 96 M400 190 L238 120 M400 190 L562 120 M400 190 L238 270 M400 190 L562 270 M400 190 L275 338 M400 190 L525 338';
+const ROADS = 'M400 190 L400 96 M400 190 L238 120 M400 190 L562 120 M400 190 L238 270 M400 190 L562 270 M400 190 L275 338 M400 190 L525 338 M400 190V445M107 458V445H684V458 M300 445V458 M491 445V458';
 const PATROL = 'M238 120 L400 190 L562 120';
 const PATROL2 = 'M275 338 L400 190 L525 338';
 
@@ -25,7 +29,15 @@ function Glyph({ id, w, h }: { id: BuildingId; w: number; h: number }) {
     case 'repair': return (<g><rect width={w} height={h} rx="5" className="b-main" /><rect x="12" y="14" width={w - 24} height={h - 28} rx="3" className="b-inner" /><path d={`M${w / 2 - 16} ${h / 2 + 10}l32-20M${w / 2 - 8} ${h / 2 - 6}l16 12`} className="b-amber-line" /></g>);
     case 'training': return (<g><rect width={w} height={h} rx="5" className="b-main" /><ellipse cx={w / 2} cy={h / 2} rx={w / 2 - 16} ry={h / 2 - 14} className="b-inner" /><circle cx={w / 2 + 28} cy={h / 2} r="5" className="b-amber" /><circle cx={w / 2 - 28} cy={h / 2} r="5" className="b-amber" /></g>);
     case 'radar': return (<g><rect width={w} height={h} rx="5" className="b-main" /><circle cx={w / 2} cy={h / 2} r={h / 2 - 12} className="b-inner" /><g className="sweep" style={{ transformOrigin: `${w / 2}px ${h / 2}px` }}><path d={`M${w / 2} ${h / 2}L${w / 2 + h / 2 - 12} ${h / 2}`} className="b-amber-line" /></g></g>);
-    default: return null;
+    default: {
+      const symbol = {
+        archive: 'M-22 12V-10h44v22zM-12 12v-22M0 12v-22M12 12v-22',
+        operations: 'M-20 1l8 9 10-20M1-7h20M1 1h20M1 9h20',
+        seasonal: 'M0-17v34m-17-17h34M-12-12l24 24m0-24l-24 24',
+        liaison: 'M-20 13v-26l20 7 20-7v26L0 6zM0-6V6',
+      }[id];
+      return <g><rect width={w} height={h} rx="5" className="b-main" /><rect x={8} y={8} width={w-16} height={h-16} rx="3" className="b-inner" /><path transform={`translate(${w/2} ${h/2})`} d={symbol} className="b-amber-line" /></g>;
+    }
   }
 }
 
@@ -35,12 +47,12 @@ interface Props { buildings: BuildingView[]; names: Record<string, string>; sele
 export function BaseScene({ buildings, names, selected, onSelect }: Props) {
   const byId = Object.fromEntries(buildings.map((b) => [b.id, b])) as Record<BuildingId, BuildingView>;
   return (
-    <svg className="scene" viewBox="0 0 800 440" role="group" aria-label="Карта базы" preserveAspectRatio="xMidYMid meet">
+    <svg className="scene" viewBox="0 0 800 560" role="group" aria-label="Карта базы" preserveAspectRatio="xMidYMid meet">
       <defs>
         <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" className="grid-line" /></pattern>
       </defs>
-      <rect width="800" height="440" className="scene-bg" />
-      <rect width="800" height="440" fill="url(#grid)" />
+      <rect width="800" height="560" className="scene-bg" />
+      <rect width="800" height="560" fill="url(#grid)" />
       <path d={ROADS} className="road" />
       <g className="patrol p1"><rect width="20" height="10" rx="2" /><rect x="8" y="-2" width="14" height="4" rx="1" /></g>
       <g className="patrol p2"><rect width="20" height="10" rx="2" /><rect x="8" y="-2" width="14" height="4" rx="1" /></g>
@@ -57,6 +69,8 @@ export function BaseScene({ buildings, names, selected, onSelect }: Props) {
             onClick={() => onSelect(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id); } }}
           >
             {built ? <Glyph id={p.id} w={p.w} h={p.h} /> : <rect width={p.w} height={p.h} rx="5" className="b-empty" />}
+            {b.level >= 2 && <g aria-hidden="true">{Array.from({ length: Math.min(5, b.level - 1) }, (_, i) =>
+              <circle key={i} cx={14 + i * 10} cy={p.h - 7} r={2.2} className="b-amber" />)}</g>}
             {building && <rect width={p.w} height={p.h} rx="5" className="b-working" />}
             <g transform={`translate(8 ${p.h + 16})`}>
               <text className="plot-name">{p.name}</text>

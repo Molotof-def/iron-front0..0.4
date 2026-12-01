@@ -1,3 +1,5 @@
+import { operations } from '../api/operations';
+import type { ClanInfo } from '../types';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { Icon } from './Icon';
@@ -25,7 +27,7 @@ export function ClanPanel() {
   const op = async (kind: 'create' | 'join' | 'leave', payload: Record<string, unknown> = {}, ok?: string) => {
     if (working) return;
     setWorking(true);
-    try { setData(await api.clanOp(kind, payload)); haptic('success'); if (ok) notify('ok', ok); }
+    try { const response = await api.clanOp(kind, payload); setData(response); haptic('success'); if (response.requested) notify('ok', 'Заявка на вступление отправлена'); else if (ok) notify('ok', ok); }
     catch (e) { haptic('error'); notify('err', (e as ApiError).message || 'Ошибка.'); }
     finally { setWorking(false); }
   };
@@ -39,7 +41,8 @@ export function ClanPanel() {
     const done = c.total >= c.goal;
     return (
       <>
-        <Panel title={`[${c.tag}] ${c.name}`} icon="flag" className="clan" right={<span className="chip">{c.members.length}/{c.maxMembers}</span>}>
+        <Panel title={`[${c.tag}] ${c.name}`} icon={c.emblem || "flag"} className="clan" right={<span className="chip">{c.members.length}/{c.maxMembers}</span>}>
+          {c.description && <p>{c.description}</p>}
           <h4>Недельная цель клана</h4>
           <Bar value={Math.min(c.total, c.goal)} max={c.goal} tone={done ? 'amber' : 'olive'} label="Цель клана" />
           <div className="req-row"><span className="small">{num(c.total)} / {num(c.goal)} очков</span><span className="muted small"><Icon name="clock" size={13} /> {duration(Math.max(0, (c.weekEndsAt - now()) / 1000))}</span></div>
@@ -69,10 +72,11 @@ export function ClanPanel() {
         )}
         <Panel title="Состав" icon="profile">
           <ol className="board">{c.members.map((m, i) => (
-            <li key={`${m.nickname}-${i}`} className={m.me ? 'me' : ''}><span>{i + 1}</span><b>{m.nickname}{m.leader && <em className="rec">лидер</em>}</b><small>ур. {m.level} · {m.points} оч.</small></li>
+            <li key={`${m.nickname}-${i}`} className={m.me ? 'me' : ''}><span>{i + 1}</span><b>{m.nickname}{m.leader ? <em className="rec">лидер</em> : m.officer ? <em className="rec">офицер</em> : null}</b><small>ур. {m.level} · {m.points} оч.</small></li>
           ))}</ol>
           <Btn variant="danger" icon="x" disabled={working} onClick={() => setLeave(true)}>Покинуть клан</Btn>
         </Panel>
+        {c.approval !== undefined && <ClanDeskPanel key={c.id} clan={c} refresh={() => load('')} />}
         <Modal open={leave} title="Покинуть клан?" onClose={() => setLeave(false)}>
           <p>Ваши очки перестанут считаться в клане. Вернуться можно в любой момент, если есть места.</p>
           <div className="modal-actions"><Btn variant="ghost" onClick={() => setLeave(false)}>Остаться</Btn><Btn variant="danger" onClick={() => { setLeave(false); void op('leave', {}, 'Вы покинули клан'); }}>Покинуть</Btn></div>
@@ -97,11 +101,62 @@ export function ClanPanel() {
         </form>
         {data.list.length === 0 ? <p className="muted">Кланов пока нет — создайте первый!</p> : (
           <ul className="clans">{data.list.map((r) => (
-            <li key={r.id}><div><b>[{r.tag}] {r.name}</b><small className="muted">{r.members}/{config.clan.maxMembers} · {r.points} оч. за неделю</small></div>
-              <Btn variant="primary" disabled={working || r.members >= config.clan.maxMembers} onClick={() => op('join', { clanId: r.id }, 'Вы вступили в клан')}>Вступить</Btn></li>
+            <li key={r.id}><div><b>{r.emblem && <Icon name={r.emblem} size={14} />} [{r.tag}] {r.name}</b>{r.description && <p className="muted small">{r.description}</p>}<small className="muted">{r.members}/{config.clan.maxMembers} · {r.points} оч. за неделю</small></div>
+              <Btn variant="primary" disabled={working || r.members >= config.clan.maxMembers} onClick={() => op('join', { clanId: r.id }, 'Вы вступили в клан')}>{r.approval ? 'Подать заявку' : 'Вступить'}</Btn></li>
           ))}</ul>
         )}
       </Panel>
     </>
   );
+}
+
+function ClanDeskPanel({ clan, refresh }: { clan: ClanInfo; refresh: () => void }) {
+  const { notify } = useGame();
+  const me = clan.members.find((member) => member.me);
+  const [desk, setDesk] = useState<Awaited<ReturnType<typeof operations.clanDesk>>>();
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    let active = true;
+    if (me?.leader || me?.officer) void operations.clanDesk().then((result) => { if (active) setDesk(result); })
+      .catch((e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [me?.leader, me?.officer]);
+  if (!me?.leader && !me?.officer) return null;
+  const send = async (data: Record<string, unknown>) => {
+    setWorking(true); setError('');
+    try { setDesk(await operations.clanDesk(data)); refresh(); notify('ok', 'Клан обновлён'); }
+    catch (e) { setError((e as Error).message); }
+    finally { setWorking(false); }
+  };
+  return <Panel title="Управление кланом" icon="wrench">
+    {error && <p className="problem" role="alert">{error}</p>}
+    {me.leader && <>
+      <form className="operations-form" onSubmit={(e) => {
+        e.preventDefault(); const f = new FormData(e.currentTarget);
+        void send({ action: 'settings', description: f.get('description'), emblem: f.get('emblem'), approval: f.has('approval') });
+      }}>
+        <label className="field mail-body">Описание<textarea name="description" rows={3} maxLength={220} defaultValue={clan.description ?? ''} /></label>
+        <label className="field">Эмблема<select name="emblem" defaultValue={clan.emblem ?? 'flag'}>
+          {[['flag', 'Знамя'], ['star', 'Звезда'], ['shield', 'Щит'], ['power', 'Импульс'], ['radar', 'Радар']].map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+        </select></label>
+        <label className="season-option"><input name="approval" type="checkbox" defaultChecked={clan.approval} /> Вступление по заявкам</label>
+        <Btn type="submit" disabled={working}>Сохранить</Btn>
+      </form>
+      {clan.members.some((member) => !member.leader && member.gameId) && <details>
+        <summary>Офицеры</summary>
+        <ul>{clan.members.filter((member) => !member.leader && member.gameId).map((member) => <li className="friend-row" key={member.gameId}>
+          <b>{member.nickname}</b><Btn variant="ghost" disabled={working} onClick={() => send({ action: 'role', id: member.gameId, officer: !member.officer })}>{member.officer ? 'Снять роль' : 'Назначить офицером'}</Btn>
+        </li>)}</ul>
+      </details>}
+    </>}
+    <h4>Заявки на вступление</h4>
+    {desk && desk.incoming.length === 0 && <p className="muted">Входящих заявок нет.</p>}
+    <ul>{desk?.incoming.map((row) => <li className="friend-row" key={row.id}><b>{row.nickname} · ур. {row.level}</b>
+      <div className="friend-actions">
+        <Btn variant="amber" disabled={working} onClick={() => send({ action: 'accept', id: row.id })}>Принять</Btn>
+        <Btn variant="ghost" disabled={working} onClick={() => send({ action: 'reject', id: row.id })}>Отклонить</Btn>
+      </div>
+    </li>)}</ul>
+  </Panel>;
 }

@@ -3,6 +3,11 @@ interface TgWebApp {
   setHeaderColor?(c: string): void; setBackgroundColor?(c: string): void;
   HapticFeedback?: { impactOccurred(s: string): void; notificationOccurred(s: string): void; selectionChanged(): void };
   colorScheme?: string;
+  requestFullscreen?(): void;
+  openTelegramLink?(url: string): void;
+  initDataUnsafe?: { start_param?: string };
+  contentSafeAreaInset?: { top: number; right: number; bottom: number; left: number };
+  onEvent?(event: string, callback: () => void): void;
 }
 declare global { interface Window { Telegram?: { WebApp?: TgWebApp } } }
 
@@ -13,7 +18,15 @@ export const insideTelegram = (): boolean => Boolean(initData());
 export function setupTelegram(): void {
   const w = tg();
   if (!w) return;
-  try { w.ready(); w.expand(); w.disableVerticalSwipes?.(); w.setHeaderColor?.('#0b0d0e'); w.setBackgroundColor?.('#0b0d0e'); } catch { /* старые клиенты */ }
+  const applyInsets = () => {
+    const inset = w.contentSafeAreaInset;
+    if (!inset) return;
+    for (const [edge, value] of Object.entries(inset)) {
+      if (Number.isFinite(value)) document.documentElement.style.setProperty(`--tg-safe-${edge}`, `${Math.max(0, value)}px`);
+    }
+  };
+  try { w.onEvent?.('contentSafeAreaChanged', applyInsets); applyInsets(); } catch { /* старые клиенты */ }
+  try { w.ready(); w.expand(); w.disableVerticalSwipes?.(); w.setHeaderColor?.('#101210'); w.setBackgroundColor?.('#101210'); } catch { /* старые клиенты */ }
 }
 type Kind = 'tap' | 'success' | 'error' | 'select';
 export function haptic(kind: Kind): void {

@@ -36,7 +36,7 @@ export function newPlayer(now, nickname = 'Командир') {
     stats: { battles: 0, wins: 0, losses: 0, built: 0, researched: 0, upgrades: 0, produced: 0, bossWins: 0, questsClaimed: 0, weeklyClaims: 0, raidRuns: 0 },
     tutorial: { step: 0, done: false }, bonus: { lastDay: '', streak: 0 },
     notify: newNotify(now, 0), referral: { welcomed: false, claimed: 0, milestones: [] }, weekly: { week: -1, progress: 0, claimed: false },
-    pvp: newPvp(now), pass: { season: D.seasonKey(now), xp: 0, claimed: [] }, clan: { week: -1, points: 0, claimedWeek: -1, prevWeek: -1, prevPoints: 0, warClaimedWeek: -1 }, cosmetics: {},
+    pvp: newPvp(now), pass: { ...D.passPeriod(now), xp: 0, claimed: [], history: [] }, clan: { week: -1, points: 0, claimedWeek: -1, prevWeek: -1, prevPoints: 0, warClaimedWeek: -1 }, cosmetics: {},
     daily: { day: '', quests: [] }, achievementsClaimed: [],
     events: [], eventSeq: 0, idSeq: 1, recent: [], legacy: null,
   };
@@ -129,6 +129,7 @@ export const questTemplate = (tpl) => D.QUEST_TEMPLATES.find((q) => q.tpl === tp
 
 // ---------- Миграция формата состояния «на лету» ----------
 function ensureProgress(state) {
+  for (const id of D.BUILDING_ORDER) state.buildings[id] ??= D.BUILDINGS[id].startLevel;
   state.stats.questsClaimed ??= 0;
   state.notify ??= newNotify(state.lastTick, state.eventSeq); // старым игрокам не шлём уведомления о прошлом
   state.notify.types ??= { builds: true, fuel: false, bonus: false, event: false };
@@ -143,6 +144,8 @@ function ensureProgress(state) {
   state.raid ??= { season: D.seasonKey(state.lastTick), best: 0, day: '', used: 0 };
   state.stats.weeklyClaims ??= 0; state.stats.raidRuns ??= 0;
   state.cosmetics ??= {};
+  state.favorites ??= [];
+  state.matchHistory ??= [];
   for (const t of Object.values(state.tanks)) { t.xp ??= 0; t.skills ??= {}; t.modules ??= { gun: 0, engine: 0, armor: 0 }; }
   state.referral ??= { welcomed: false, claimed: 0, milestones: [] };
   state.weekly ??= { week: -1, progress: 0, claimed: false };
@@ -280,6 +283,7 @@ export function settle(state, now) {
   ensureDaily(state, now);
   ensureWeekly(state, now);
   ensureSeason(state, now);
+  ensurePassPeriod(state, now);
   ensurePvpDay(state, now);
   ensureRaidDay(state, now);
   ensureClanWeek(state, now);
@@ -291,8 +295,8 @@ export function settle(state, now) {
 // ---------- Проверки (используются и действиями, и представлением) ----------
 export function checkBuild(state, id) {
   const def = D.BUILDINGS[id];
-  if (!def) return { code: 'unknown_building', message: 'Неизвестное здание.' };
-  const level = state.buildings[id];
+  if (!Object.hasOwn(D.BUILDINGS, id)) return { code: 'unknown_building', message: 'Неизвестное здание.' };
+  const level = state.buildings[id] ?? 0;
   if (state.buildQueue.some((q) => q.building === id)) return { code: 'already_building', message: 'Это здание уже строится.' };
   if (level >= def.maxLevel) return { code: 'max_level', message: 'Достигнут максимальный уровень.' };
   const to = level + 1;
@@ -306,21 +310,21 @@ export function checkBuild(state, id) {
 }
 export function checkProduce(state, tankId) {
   const def = D.TANK_BY_ID[tankId];
-  if (!def) return { code: 'unknown_tank', message: 'Неизвестная модель.' };
+  if (!Object.hasOwn(D.TANK_BY_ID, tankId)) return { code: 'unknown_tank', message: 'Неизвестная модель.' };
   if (def.special) return { code: 'special_tank', message: `Эту машину нельзя произвести: ${def.special.text}.` };
   if (state.tanks[tankId]) return { code: 'owned', message: 'Эта машина уже в ангаре.' };
   if (state.produceQueue.some((q) => q.tankId === tankId)) return { code: 'in_production', message: 'Эта машина уже в производстве.' };
   if (state.buildings.hangar < def.reqHangar) return { code: 'hangar_level', message: `Нужен ангар ${def.reqHangar} уровня.` };
   if (commanderLevel(state) < def.reqLevel) return { code: 'commander_level', message: `Нужен уровень командира ${def.reqLevel}.` };
   if (def.reqTech && !state.researchDone.includes(def.reqTech)) return { code: 'tech', message: `Нужно исследование «${D.TECH_BY_ID[def.reqTech].name}».` };
-  if (Object.keys(state.tanks).length + state.produceQueue.length >= D.garageCapacity(state.buildings.hangar)) return { code: 'garage_full', message: 'Ангар заполнен. Улучшите ангар.' };
+  if (Object.keys(state.tanks).length + state.produceQueue.length >= D.garageCapacity(state.buildings.hangar, state.buildings.archive)) return { code: 'garage_full', message: 'Ангар заполнен. Улучшите ангар.' };
   if (state.produceQueue.length >= D.productionSlots(state.buildings.hangar)) return { code: 'no_slot', message: 'Все линии производства заняты.' };
   if (!canAfford(state, def.cost)) return { code: 'no_resources', message: `Не хватает ресурсов: ${costText(missing(state, def.cost))}.` };
   return null;
 }
 export function checkUpgradeTank(state, tankId) {
   const def = D.TANK_BY_ID[tankId]; const t = state.tanks[tankId];
-  if (!def || !t) return { code: 'not_owned', message: 'Машины нет в ангаре.' };
+  if (!Object.hasOwn(D.TANK_BY_ID, tankId) || !Object.hasOwn(state.tanks, tankId)) return { code: 'not_owned', message: 'Машины нет в ангаре.' };
   if (t.level >= D.maxTankLevel(state.buildings.training)) return { code: 'tank_max', message: 'Предел уровня. Улучшите учебный полигон.' };
   const cost = D.upgradeCost(def, t.level);
   if (!canAfford(state, cost)) return { code: 'no_resources', message: `Не хватает ресурсов: ${costText(missing(state, cost))}.` };
@@ -328,7 +332,7 @@ export function checkUpgradeTank(state, tankId) {
 }
 export function checkResearch(state, techId) {
   const t = D.TECH_BY_ID[techId];
-  if (!t) return { code: 'unknown_tech', message: 'Неизвестная технология.' };
+  if (!Object.hasOwn(D.TECH_BY_ID, techId)) return { code: 'unknown_tech', message: 'Неизвестная технология.' };
   if (state.researchDone.includes(techId)) return { code: 'done', message: 'Технология уже изучена.' };
   if (state.researchQueue.some((q) => q.techId === techId)) return { code: 'in_progress', message: 'Исследование уже идёт.' };
   if (t.req && !state.researchDone.includes(t.req)) return { code: 'prereq', message: `Сначала изучите «${D.TECH_BY_ID[t.req].name}».` };
@@ -338,11 +342,12 @@ export function checkResearch(state, techId) {
   return null;
 }
 export function fuelCost(state, mission) {
+  if (mission.id === D.TRAINING_MISSION.id) return 0;
   return Math.max(1, Math.ceil(mission.fuel * (1 + bonusesOf(state).fuelCostPct / 100)));
 }
 export function checkMission(state, mission) {
   if (!mission) return { code: 'unknown_mission', message: 'Неизвестная операция.' };
-  if (mission.prev && !state.missionClears[mission.prev]) return { code: 'locked_prev', message: 'Сначала пройдите предыдущий этап кампании.' };
+  if (mission.prev && !state.missionClears[mission.prev]) return { code: 'locked_prev', message: 'Сначала завершите предыдущую операцию.' };
   if (commanderLevel(state) < mission.reqLevel) return { code: 'commander_level', message: `Нужен уровень командира ${mission.reqLevel}.` };
   if (state.buildings.radar < mission.reqRadar) return { code: 'radar', message: `Нужна радиолокационная станция ${mission.reqRadar} уровня.` };
   if ((mission.reqTraining || 0) > state.buildings.training) return { code: 'training', message: `Нужен учебный полигон ${mission.reqTraining} уровня.` };
@@ -354,7 +359,7 @@ export function checkSquad(state, mission, squad) {
   if (new Set(squad).size !== squad.length) return { code: 'squad_dup', message: 'Машины в отряде не должны повторяться.' };
   const limit = Math.min(D.squadLimit(state.buildings.hangar), mission?.rules?.maxSquad ?? 99);
   if (squad.length > limit) return { code: 'squad_size', message: `Отряд ограничен: ${limit}.` };
-  for (const id of squad) if (!state.tanks[id]) return { code: 'not_owned', message: 'В отряде есть машина, которой нет в ангаре.' };
+  for (const id of squad) if (typeof id !== 'string' || !Object.hasOwn(state.tanks, id) || !Object.hasOwn(D.TANK_BY_ID, id)) return { code: 'not_owned', message: 'В отряде есть машина, которой нет в ангаре.' };
   const classes = new Set(squad.map((id) => D.TANK_BY_ID[id].class));
   if (mission?.rules?.classes && [...classes].some((c) => !mission.rules.classes.includes(c))) {
     return { code: 'squad_class', message: `Допустимы только: ${mission.rules.classes.map((c) => D.CLASSES[c].name).join(', ')}.` };
@@ -367,7 +372,7 @@ const throwIf = (problem) => { if (problem) fail(problem.code, problem.message);
 // ---------- Действия ----------
 function startBuilding(state, ctx, { buildingId }) {
   throwIf(checkBuild(state, buildingId));
-  const to = state.buildings[buildingId] + 1;
+  const to = (state.buildings[buildingId] ?? 0) + 1;
   spend(state, D.buildCost(buildingId, to));
   const ms = buildDurationMs(state, buildingId, to, ctx.timeScale);
   state.buildQueue.push({ id: nextId(state), building: buildingId, toLevel: to, startedAt: ctx.now, endsAt: ctx.now + ms, cost: D.buildCost(buildingId, to) });
@@ -421,7 +426,7 @@ function setSquad(state, ctx, { squad }) {
 
 function startBattle(state, ctx, { missionId, squad }) {
   if (state.battle) fail(state.battle.status === 'active' ? 'battle_active' : 'claim_pending', state.battle.status === 'active' ? 'Сначала завершите текущий бой.' : 'Сначала заберите награду за прошлый бой.', 409);
-  const mission = D.MISSION_BY_ID[missionId];
+  const mission = typeof missionId === 'string' && Object.hasOwn(D.MISSION_BY_ID, missionId) ? D.MISSION_BY_ID[missionId] : null;
   throwIf(checkMission(state, mission));
   throwIf(checkSquad(state, mission, squad));
   const bonuses = bonusesOf(state);
@@ -440,6 +445,7 @@ function finishBattle(state, ctx) {
   if (state.battle.pvp) return finishDuel(state, ctx);
   if (state.battle.raid) return finishRaid(state, ctx);
   const b = state.battle; const mission = D.MISSION_BY_ID[b.missionId];
+  if (mission.id === D.TRAINING_MISSION.id) { b.reward = {}; return; }
   const won = b.status === 'won';
   const first = won && !state.missionClears[mission.id];
   const ev = D.eventForWeek(ctx.now);
@@ -448,7 +454,7 @@ function finishBattle(state, ctx) {
   track(state, 'battles');
   grantCrewXp(state, b.squad, won, mission.type === 'boss');
   addPassXp(state, won ? D.PASS.xp.win : D.PASS.xp.loss);
-  if (won) addClanPoints(state, D.CLAN.points[mission.type] || 5);
+  if (won) addClanPoints(state, (D.CLAN.points[mission.type] || 5) + state.buildings.liaison);
   if (won) {
     state.stats.wins += 1;
     state.weekly.progress = Math.min(D.WEEKLY_GOAL.wins, state.weekly.progress + 1);
@@ -467,12 +473,17 @@ function battleAction(state, ctx, { battleId, action }) {
   const b = state.battle;
   if (!b || b.id !== battleId) fail('no_battle', 'Бой не найден.', 404);
   if (b.status !== 'active') fail('battle_finished', 'Бой уже завершён. Заберите награду.', 409);
+  if (ITEM_ACTIONS.has(action) && b.missionId === D.TRAINING_MISSION.id) fail('training_item', 'На тренировке расходники отключены.');
   if (ITEM_ACTIONS.has(action) && (state.items[action] || 0) < 1) fail('no_item', 'Этого расходника нет в запасе.');
   const result = action === 'retreat' ? B.retreat(b) : B.playRound(b, action, ctx.rng);
   if (!result.ok) fail('invalid_action', result.message);
   if (ITEM_ACTIONS.has(action)) state.items[action] -= 1;
   if (b.raid && b.status === 'won') nextRaidWave(state, ctx, b);
-  if (b.status !== 'active') finishBattle(state, ctx);
+  if (b.status !== 'active') {
+    finishBattle(state, ctx);
+    state.matchHistory.unshift({ id: b.id, title: b.title || D.MISSION_BY_ID[b.missionId]?.name || 'Операция', status: b.status, at: ctx.now });
+    state.matchHistory.length = Math.min(state.matchHistory.length, 50);
+  }
 }
 function claimBattle(state, ctx, { battleId }) {
   const b = state.battle;
@@ -486,6 +497,12 @@ function claimBattle(state, ctx, { battleId }) {
   state.battle = null;
 }
 
+export function questReward(state, template, goal) {
+  const reward = questTemplate(template).reward(goal);
+  if (state.buildings.operations > 0) reward.credits = (reward.credits || 0) + state.buildings.operations * 10;
+  return reward;
+}
+
 function claimQuest(state, ctx, { questId }) {
   const q = state.daily.quests.find((x) => x.id === questId);
   if (!q) fail('not_found', 'Задание не найдено.', 404);
@@ -493,13 +510,14 @@ function claimQuest(state, ctx, { questId }) {
   if (q.progress < q.goal) fail('not_done', 'Задание ещё не выполнено.');
   q.claimed = true;
   state.stats.questsClaimed += 1;
-  addPassXp(state, D.PASS.xp.quest);
-  const reward = questTemplate(q.tpl).reward(q.goal);
+  addPassXp(state, D.PASS.xp.quest + 6 * state.buildings.seasonal);
+  const reward = questReward(state, q.tpl, q.goal);
   giveReward(state, reward, ctx.now);
   pushEvent(state, 'reward', `Задание «${questTemplate(q.tpl).name}» выполнено.`, ctx.now);
 }
 
 export function achievementValue(state, metric) {
+  if (metric.startsWith('series:')) return Object.keys(state.tanks).filter((id) => D.TANK_BY_ID[id]?.collection === metric.slice(7)).length;
   switch (metric) {
     case 'wins': return state.stats.wins;
     case 'battles': return state.stats.battles;
@@ -510,6 +528,8 @@ export function achievementValue(state, metric) {
     case 'bossWins': return state.stats.bossWins;
     case 'commander': return commanderLevel(state);
     case 'upgrades': return state.stats.upgrades;
+    case 'sectorClears': return D.MISSIONS.filter((m) => m.id.startsWith('sector_') && state.missionClears[m.id] > 0).length;
+    case 'weeklyClaims': return state.stats.weeklyClaims;
     default: return 0;
   }
 }
@@ -638,7 +658,7 @@ export function combinedBonuses(state, tankId, base = bonusesOf(state)) {
 }
 function learnSkill(state, ctx, { tankId, skill }) {
   const tank = state.tanks[tankId]; const def = D.TANK_BY_ID[tankId];
-  if (!tank) fail('not_owned', 'Машины нет в ангаре.');
+  if (!Object.hasOwn(state.tanks, tankId)) fail('not_owned', 'Машины нет в ангаре.');
   const sk = D.skillsFor(def.class).find((x) => x.id === skill);
   if (!sk) fail('unknown_skill', 'Такого навыка нет у этой машины.');
   const info = crewInfo(tank, def.class);
@@ -649,7 +669,7 @@ function learnSkill(state, ctx, { tankId, skill }) {
 }
 function respecCrew(state, ctx, { tankId }) {
   const tank = state.tanks[tankId]; const def = D.TANK_BY_ID[tankId];
-  if (!tank) fail('not_owned', 'Машины нет в ангаре.');
+  if (!Object.hasOwn(state.tanks, tankId)) fail('not_owned', 'Машины нет в ангаре.');
   const spent = Object.values(tank.skills).reduce((a, b) => a + b, 0);
   if (!spent) fail('nothing_to_reset', 'Навыки не изучены.');
   const cost = { credits: spent * D.CREW.respecPerPoint };
@@ -661,21 +681,71 @@ function respecCrew(state, ctx, { tankId }) {
 const grantCrewXp = (state, units, won, boss) => {
   for (const u of units) {
     const t = state.tanks[u.tankId];
-    if (t) t.xp = Math.min(D.CREW.maxPoints * D.CREW.xpPerPoint + 100, t.xp + Math.round((won ? D.CREW.xpWin : D.CREW.xpLoss) * (boss ? 1.5 : 1)));
+    if (!t) continue;
+    t.battles = (t.battles || 0) + 1;
+    t.wins = (t.wins || 0) + Number(won);
+    t.xp = Math.min(D.CREW.maxPoints * D.CREW.xpPerPoint + 100, t.xp + Math.round((won ? D.CREW.xpWin : D.CREW.xpLoss) * (boss ? 1.5 : 1)));
   }
 };
 
 // ---------- Сезонный пропуск ----------
-export const passLevel = (state) => Math.min(D.PASS.levels, Math.floor(state.pass.xp / D.PASS.xpPerLevel));
-const addPassXp = (state, n) => { state.pass.xp = Math.min(D.PASS.levels * D.PASS.xpPerLevel, state.pass.xp + n); };
+export const passLevel = (state) => Math.min(D.PASS.levels, state.pass.xp < 3000
+  ? Math.floor(state.pass.xp / 100) : 30 + Math.floor((state.pass.xp - 3000) / 40));
+export const addPassXp = (state, n) => { state.pass.xp = Math.min(D.passXpAt(D.PASS.levels), state.pass.xp + n); };
+
+function ensurePassPeriod(state, now) {
+  const pass = state.pass;
+  const period = state.passPlan ?? D.passPeriod(now);
+  if (!pass.endsAt) {
+    pass.endsAt = pass.season === period.season ? period.endsAt
+      : /^\d{4}-\d{2}$/.test(pass.season) ? D.seasonEndsAt(Date.parse(`${pass.season}-01T00:00:00Z`)) : now;
+  }
+  pass.history ??= [];
+  if (pass.season === period.season) {
+    pass.endsAt = period.endsAt;
+    pass.title = period.title;
+    pass.rewards = period.rewards;
+    return;
+  }
+  if (now < pass.endsAt && /^\d{4}-\d{2}$/.test(pass.season)) return;
+  if (!pass.xp && !pass.claimed.length && now < pass.endsAt) {
+    state.pass = { ...period, xp: 0, claimed: [], history: pass.history };
+    return;
+  }
+  const closed = { season: pass.season, title: pass.title, endsAt: pass.endsAt, level: passLevel(state), claimed: pass.claimed.length };
+  state.pass = { ...period, xp: 0, claimed: [], history: [closed, ...pass.history].slice(0, 24) };
+}
+export function grantProfileReward(state, reward) {
+  for (const kind of Object.keys(D.PROFILE_STYLE)) {
+    const id = reward[kind];
+    if (!D.PROFILE_STYLE[kind].some((item) => item.id === id)) continue;
+    state.profileUnlocks ??= {};
+    state.profileUnlocks[kind] ??= [];
+    if (!state.profileUnlocks[kind].includes(id)) state.profileUnlocks[kind].push(id);
+  }
+}
+
+function equipProfile(state, ctx, { kind, id }) {
+  if (typeof kind !== 'string' || !Object.hasOwn(D.PROFILE_STYLE, kind) || !D.PROFILE_STYLE[kind].some((item) => item.id === id)) fail('not_found', 'Оформление не найдено.');
+  if (D.PROFILE_DEFAULT[kind] !== id && !state.profileUnlocks?.[kind]?.includes(id)) fail('locked', 'Оформление ещё не открыто.');
+  state.profileStyle = { ...D.PROFILE_DEFAULT, ...state.profileStyle, [kind]: id };
+}
+
 function claimPass(state, ctx, { level }) {
   const row = D.PASS_REWARDS.find((r) => r.level === level);
+  const override = state.pass.rewards?.[level];
   if (!row) fail('not_found', 'Такого уровня нет.', 404);
   if (level > passLevel(state)) fail('not_done', 'Уровень пропуска ещё не достигнут.');
   if (state.pass.claimed.includes(level)) fail('already_claimed', 'Награда уже получена.', 409);
   state.pass.claimed.push(level);
-  giveReward(state, row.reward, ctx.now);
-  if (level === D.PASS.levels && !grantTank(state, 'ob279', ctx.now)) giveReward(state, { credits: 2000, steel: 500 }, ctx.now);
+  giveReward(state, override ?? row.reward, ctx.now);
+  if (override?.cosmetic) {
+    state.grantedCosmetics ??= [];
+    if (!state.grantedCosmetics.includes(override.cosmetic)) state.grantedCosmetics.push(override.cosmetic);
+  }
+  grantProfileReward(state, { ...row, ...override });
+  const tank = override?.tank || row.tank;
+  if (tank && !grantTank(state, tank, ctx.now)) giveReward(state, { credits: 2000, steel: 500 }, ctx.now);
   pushEvent(state, 'reward', `Сезонный пропуск: награда уровня ${level} получена.`, ctx.now);
 }
 
@@ -690,9 +760,9 @@ export function cosmeticMetric(state, metric) {
     default: return 0;
   }
 }
-export const cosmeticUnlocked = (state, item) => !item.req || cosmeticMetric(state, item.req.metric) >= item.req.goal;
+export const cosmeticUnlocked = (state, item) => !item.req || state.grantedCosmetics?.includes(item.id) || cosmeticMetric(state, item.req.metric) >= item.req.goal;
 function equipCosmetic(state, ctx, { tankId, camo, emblem }) {
-  if (!state.tanks[tankId]) fail('not_owned', 'Машины нет в ангаре.');
+  if (!Object.hasOwn(state.tanks, tankId)) fail('not_owned', 'Машины нет в ангаре.');
   const c = D.CAMOS.find((x) => x.id === camo); const e = D.EMBLEMS.find((x) => x.id === emblem);
   if (!c || !e) fail('unknown_cosmetic', 'Неизвестный вариант оформления.');
   if (!cosmeticUnlocked(state, c) || !cosmeticUnlocked(state, e)) fail('locked', 'Это оформление ещё не открыто.');
@@ -710,7 +780,6 @@ function ensureSeason(state, now) {
     p.rating = D.PVP.startRating + keep;
   }
   p.season = key; p.played = 0; p.wins = 0; p.losses = 0;
-  state.pass = { season: key, xp: 0, claimed: [] };
   state.raid.season = key; state.raid.best = 0;
 }
 function ensurePvpDay(state, now) {
@@ -819,7 +888,7 @@ function finishDuel(state, ctx) {
   track(state, 'battles');
   grantCrewXp(state, b.squad, won, false);
   addPassXp(state, D.PASS.xp.pvp);
-  if (won) addClanPoints(state, D.CLAN.points.pvp);
+  if (won) addClanPoints(state, D.CLAN.points.pvp + state.buildings.liaison);
   pushEvent(state, won ? 'win' : 'loss', `${won ? 'Победа' : 'Поражение'} в дуэли против ${opp.nickname} (${p.rating - before >= 0 ? '+' : ''}${p.rating - before}).`, ctx.now);
 }
 function claimSeason(state, ctx) {
@@ -846,7 +915,7 @@ function claimClan(state, ctx) {
 
 
 // ---------- Модули, расходники, кампания, рейд ----------
-const grantTank = (state, id, now) => {
+export const grantTank = (state, id, now) => {
   if (state.tanks[id]) return false;
   state.tanks[id] = { level: 1, xp: 0, skills: {}, modules: { gun: 0, engine: 0, armor: 0 } };
   pushEvent(state, 'reward', `Получена особая машина: ${D.TANK_BY_ID[id].name}!`, now);
@@ -854,7 +923,7 @@ const grantTank = (state, id, now) => {
 };
 function upgradeModule(state, ctx, { tankId, slot }) {
   const tank = state.tanks[tankId]; const def = D.TANK_BY_ID[tankId];
-  if (!tank) fail('not_owned', 'Машины нет в ангаре.');
+  if (!Object.hasOwn(state.tanks, tankId)) fail('not_owned', 'Машины нет в ангаре.');
   const mod = D.MODULES.find((m) => m.id === slot);
   if (!mod) fail('unknown_module', 'Неизвестный модуль.');
   const cur = tank.modules[slot] || 0;
@@ -952,7 +1021,30 @@ function claimWar(state, ctx) {
   pushEvent(state, 'reward', `Клановая война: ${band.name} (место ${c.rank}). Награда получена.`, ctx.now);
 }
 
+function buySupply(state, ctx, { offerId }) {
+  const offer = D.SUPPLIES.find((row) => row.id === offerId);
+  if (!offer) fail('not_found', 'Поставка не найдена.', 404);
+  const day = dayKey(ctx.now);
+  if (state.supplies?.day !== day) state.supplies = { day, counts: {} };
+  const count = state.supplies.counts[offer.id] || 0;
+  if (count >= offer.limit) fail('supply_limit', 'Лимит этой поставки на сегодня исчерпан.', 409);
+  if (!canAfford(state, { credits: offer.price })) fail('no_resources', 'Не хватает кредитов.');
+  const caps = capsOf(state);
+  if (Object.entries(offer.reward).some(([kind, qty]) => Object.hasOwn(caps, kind) && floorRes(state, kind) + qty > caps[kind])) fail('storage_full', 'На складе нет места.');
+  spend(state, { credits: offer.price });
+  giveReward(state, offer.reward, ctx.now);
+  state.supplies.counts[offer.id] = count + 1;
+  pushEvent(state, 'reward', `Обмен в магазине: «${offer.title}».`, ctx.now);
+}
+
+function toggleFavorite(state, ctx, { tankId }) {
+  if (typeof tankId !== 'string' || !Object.hasOwn(D.TANK_BY_ID, tankId)) fail('not_found', 'Машина не найдена.', 404);
+  const index = state.favorites.indexOf(tankId);
+  if (index >= 0) state.favorites.splice(index, 1);
+  else state.favorites.push(tankId);
+}
 const HANDLERS = {
+  'profile/style': equipProfile, 'tank/favorite': toggleFavorite, 'supply/buy': buySupply,
   'build/start': startBuilding, 'build/cancel': cancelBuilding,
   'tank/produce': produceTank, 'tank/produce-cancel': cancelProduction, 'tank/upgrade': upgradeTank, 'squad/set': setSquad,
   'research/start': startResearch, 'research/cancel': cancelResearch,
@@ -967,13 +1059,17 @@ export const ACTION_NAMES = Object.keys(HANDLERS);
  */
 export function perform(state, action, payload, opts) {
   const handler = HANDLERS[action];
-  if (!handler) fail('unknown_action', 'Неизвестное действие.', 404);
+  if (!Object.hasOwn(HANDLERS, action)) fail('unknown_action', 'Неизвестное действие.', 404);
   const ctx = { now: opts.now, rng: opts.rng || Math.random, timeScale: opts.timeScale || 1, referral: opts.referral || null, opponent: opts.opponent || null, clan: opts.clan || null, clanWar: opts.clanWar || null };
   const next = structuredClone(state);
   settle(next, ctx.now);
   const requestId = typeof opts.requestId === 'string' && /^[\w-]{8,64}$/.test(opts.requestId) ? opts.requestId : null;
   if (requestId && next.recent.includes(requestId)) fail('duplicate_request', 'Запрос уже был обработан.', 409);
-  handler(next, ctx, payload && typeof payload === 'object' ? payload : {});
+  const fields = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
+  for (const key of ['buildingId', 'tankId', 'techId', 'missionId', 'slot', 'itemId']) {
+    if (Object.hasOwn(fields, key) && (typeof fields[key] !== 'string' || !/^[a-z0-9_]{1,40}$/i.test(fields[key]))) fail('invalid_id', 'Некорректный идентификатор.');
+  }
+  handler(next, ctx, fields);
   markEventsSeen(next);
   if (requestId) { next.recent.unshift(requestId); next.recent.length = Math.min(next.recent.length, RECENT_LIMIT); }
   return next;

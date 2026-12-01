@@ -71,7 +71,7 @@ test('сезонный пропуск: опыт от боёв и заданий,
   assert.equal(Math.floor(s.res.credits), c + D.PASS_REWARDS[0].reward.credits);
   code(() => act(s, 'pass/claim', { level: 1 }, T0), 'already_claimed');
   code(() => act(s, 'pass/claim', { level: 3 }, T0), 'not_done');
-  code(() => act(s, 'pass/claim', { level: 99 }, T0), 'not_found');
+  code(() => act(s, 'pass/claim', { level: 101 }, T0), 'not_found');
   assert.equal(buildView(s, T0).cosmetics.camos.find((x) => x.id === 'night').unlocked, false);
   s.pass.xp = 1000; // 10 уровень
   assert.equal(buildView(s, T0).cosmetics.camos.find((x) => x.id === 'night').unlocked, true);
@@ -146,7 +146,7 @@ test('сезоны рейтинга: смена месяца, мягкий сб�
   assert.equal(s.pvp.season, '2026-12');
   assert.equal(s.pvp.rating, 1000 + 175, 'сброс: половина прироста сохраняется');
   assert.equal(s.pvp.prev.tier, 'gold'); assert.equal(s.pvp.prev.claimed, false);
-  assert.equal(s.pass.xp, 0, 'пропуск нового сезона начинается заново');
+  assert.equal(s.pass.xp, D.passPeriod(T0).season === D.passPeriod(next).season ? 500 : 0);
   const c = Math.floor(s.res.credits);
   s = act(s, 'pvp/season-claim', {}, next);
   assert.equal(Math.floor(s.res.credits), c + D.PVP_TIERS.find((t) => t.id === 'gold').reward.credits);
