@@ -90,3 +90,17 @@ test('кооператив проверяет роли, записывает в�
   delete b.contributions;
   applyCoopTurn(b, 1, 'attack', () => .95);
 });
+
+test('чёрный ящик хранит состояние до и после хода и остаётся доступен после награды', () => {
+  let state = act(E.newPlayer(now), 'intro/start');
+  const id = state.battle.id;
+  assert.equal(buildView(state, now).battle.replayAvailable, false);
+  state = resolve(state);
+  const [record] = state.replays;
+  assert.equal(record.id, id);
+  assert.equal(record.frames[0].action, null);
+  assert.equal(record.frames[0].turn, 0);
+  assert.ok(record.frames.at(-1).turn > 0);
+  assert.equal(record.frames.at(-1).enemies[0].hp, 0);
+  assert.equal(buildView(state, now).matchHistory[0].replayAvailable, true);
+});

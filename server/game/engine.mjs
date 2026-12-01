@@ -1,3 +1,4 @@
+import { archiveReplay, recordFrame } from './replay.mjs';
 import { EXPEDITION, INTRO, matchesRoute } from './expedition.mjs';
 // Серверный игровой движок IRON FRONT.
 // Все важные операции выполняются здесь над сохранённым состоянием игрока.
@@ -604,13 +605,18 @@ function battleAction(state, ctx, { battleId, action }) {
   if (b.status !== 'active') fail('battle_finished', 'Бой уже завершён. Заберите награду.', 409);
   if (ITEM_ACTIONS.has(action) && b.missionId === D.TRAINING_MISSION.id) fail('training_item', 'На тренировке расходники отключены.');
   if (ITEM_ACTIONS.has(action) && (state.items[action] || 0) < 1) fail('no_item', 'Этого расходника нет в запасе.');
+  if (!b.replay) recordFrame(b, null);
+  const previousLog = [...b.log];
   const result = action === 'retreat' ? B.retreat(b) : B.playRound(b, action, ctx.rng);
   if (!result.ok) fail('invalid_action', result.message);
   if (ITEM_ACTIONS.has(action)) state.items[action] -= 1;
   if (b.raid && b.status === 'won') nextRaidWave(state, ctx, b);
+  recordFrame(b, action, previousLog);
   if (b.status !== 'active') {
     finishBattle(state, ctx);
-    state.matchHistory.unshift({ id: b.id, title: b.title || D.MISSION_BY_ID[b.missionId]?.name || 'Операция', status: b.status, at: ctx.now });
+    const title = b.title || D.MISSION_BY_ID[b.missionId]?.name || 'Операция';
+    archiveReplay(state, b, title);
+    state.matchHistory.unshift({ id: b.id, title, status: b.status, at: ctx.now });
     state.matchHistory.length = Math.min(state.matchHistory.length, 50);
   }
 }

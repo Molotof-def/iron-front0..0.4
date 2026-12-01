@@ -84,7 +84,7 @@ function battleView(b) {
   return {
     id: b.id, missionId: b.missionId, intro: Boolean(b.intro), expedition: Boolean(b.expedition), title: b.title, pvp: b.pvp, raid: b.raid, status: b.status, turn: b.turn, turnLimit: b.turnLimit, arena: b.arena, weather: b.weather,
     squad: b.squad.map(unit), active: b.active, enemies: b.enemies.map(unit), foe: b.foe, freeRepairs: b.freeRepairs,
-    log: b.log.slice(-14), reward: b.reward, claimed: b.claimed,
+    log: b.log.slice(-14), replayAvailable: b.status !== 'active' && Boolean(b.replay?.length), reward: b.reward, claimed: b.claimed,
   };
 }
 
@@ -187,7 +187,7 @@ export function buildView(state, now, opts = {}) {
       openRoutes: EXPEDITION.routes.filter((route) => state.expedition.squad.some((id, index) =>
         (state.expedition.condition?.[index]?.hp ?? 1) > 0 && matchesRoute(route, D.TANK_BY_ID[id]))).map((route) => route.id),
     } : null,
-    matchHistory: state.matchHistory || [], serverTime: now, timeScale: ts, nickname: state.nickname,
+    matchHistory: (state.matchHistory || []).map((match) => ({ ...match, replayAvailable: state.replays?.some((replay) => replay.id === match.id) ?? false })), serverTime: now, timeScale: ts, nickname: state.nickname,
     commander: { level, rank: D.rankFor(level), xp: state.xp, xpBase, xpNext: level >= D.MAX_COMMANDER_LEVEL ? xpBase : xpNext },
     resources, caps, supplies: state.supplies?.day === E.dayKey(now) ? state.supplies.counts : {}, rates: Object.fromEntries(Object.entries(rates).map(([k, v]) => [k, Math.round(v * 10) / 10])),
     power, bonuses,

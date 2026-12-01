@@ -86,6 +86,15 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
 
     try {
       await guard(user);
+      if (route === 'battle/replay' && req.method === 'GET') {
+        const id = url.searchParams.get('id');
+        if (!id || !/^q[0-9]+$/.test(id)) return { status: 400, body: { error: 'invalid_id', message: 'Некорректный номер выезда.' } };
+        const replay = await store.transact(user.id, profile, async (state) => ({
+          result: state.replays?.find((entry) => entry.id === id) ?? null,
+        }));
+        return replay ? { status: 200, body: { ok: true, replay } }
+          : { status: 404, body: { error: 'replay_not_found', message: 'Запись выезда недоступна.' } };
+      }
       if (route === 'state' && req.method === 'GET') {
         const [stats, by] = await Promise.all([safe(() => store.referralStats(user.id), { invited: 0, qualified: 0 }), safe(() => store.referralOf(user.id), null)]);
         const view = await store.transact(user.id, profile, async (state) => {
