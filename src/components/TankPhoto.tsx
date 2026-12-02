@@ -8,6 +8,8 @@ const backgrounds = [
   { id: 'hangar', name: 'Ангар', color: '#202620' },
   { id: 'archive', name: 'Архив', color: '#31352a' },
   { id: 'night', name: 'Ночная смена', color: '#16252a' },
+  { id: 'polar', name: 'Полярный полигон', color: '#21435a' },
+  { id: 'copper', name: 'Медный цех', color: '#492f28' },
 ];
 
 export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: TankView; onClose: () => void }) {
@@ -15,6 +17,8 @@ export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: Tank
   const scene = useRef<HTMLDivElement>(null);
   const [backdrop, setBackdrop] = useState(backgrounds[0]);
   const [flip, setFlip] = useState(false);
+  const [closeup, setCloseup] = useState(false);
+  const [profile, setProfile] = useState(false);
   const [busy, setBusy] = useState(false);
   const save = async () => {
     const svg = scene.current?.querySelector('svg');
@@ -37,7 +41,8 @@ export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: Tank
       for (let y = 35; y < canvas.height; y += 44) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
       ctx.save();
       if (flip) { ctx.translate(1200, 0); ctx.scale(-1, 1); }
-      ctx.drawImage(image, 120, 110, 960, 537.6);
+      const width = closeup ? 1152 : 960;
+      ctx.drawImage(image, (1200 - width) / 2, closeup ? 48 : 110, width, width * .56);
       ctx.restore();
       ctx.fillStyle = '#f1b85c'; ctx.font = '700 22px system-ui'; ctx.fillText('IRON FRONT', 60, 67);
       ctx.fillStyle = '#f0eee3'; ctx.font = '800 56px system-ui'; ctx.fillText(tank.name, 60, 690);
@@ -55,8 +60,10 @@ export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: Tank
   };
   return <Modal open title="Фоторежим" onClose={onClose}>
     <div ref={scene} className="photo-scene" style={{ backgroundColor: backdrop.color }}>
-      <div style={{ transform: flip ? 'scaleX(-1)' : undefined }}>
-        <TankArt cls={tank.class} shape={tank.shape} size={600} camoId={state.cosmetic?.camo} emblemId={state.cosmetic?.emblem} />
+      <div className="inspection-model" data-closeup={closeup}>
+        <div className="inspection-side" data-flipped={flip}>
+        <TankArt presentation={profile ? 'profile' : 'raised'} cls={tank.class} shape={tank.shape} size={600} camoId={state.cosmetic?.camo} emblemId={state.cosmetic?.emblem} />
+        </div>
       </div>
       <b>{tank.name}</b>
     </div>
@@ -65,6 +72,8 @@ export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: Tank
         {backgrounds.map((bg) => <option key={bg.id} value={bg.id}>{bg.name}</option>)}
       </select></label>
       <Btn variant="ghost" onClick={() => setFlip((value) => !value)}>Развернуть</Btn>
+      <Btn variant="ghost" aria-pressed={closeup} onClick={() => setCloseup(!closeup)}>Крупнее</Btn>
+      <Btn variant="ghost" aria-pressed={profile} onClick={() => setProfile(!profile)}>Профиль</Btn>
       <Btn variant="amber" disabled={busy} onClick={save}>Сохранить PNG</Btn>
     </div>
   </Modal>;

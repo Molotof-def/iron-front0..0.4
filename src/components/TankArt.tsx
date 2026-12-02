@@ -7,11 +7,19 @@ const PALETTES = [
 ];
 const ENEMY = ['#8a5650', '#5f3b36', '#3a2724'];
 /** Косметические камуфляжи: меняют краску и узор, на силу не влияют. */
-const CAMO_STYLE: Record<string, { pal: string[]; kind: number }> = {
+export const CAMO_STYLE: Record<string, { pal: string[]; kind: number }> = {
   desert: { pal: ['#b79c63', '#8f7a4b', '#5e4f30'], kind: 1 }, forest: { pal: ['#4f6b3a', '#38502b', '#233619'], kind: 1 },
+  slate: { pal: ['#909eaa', '#566676', '#2d3843'], kind: 4 },
+  rescue: { pal: ['#ffd179', '#df852e', '#763625'], kind: 5 },
+  icebreak: { pal: ['#d3effa', '#79a6c1', '#306281'], kind: 4 },
+  ember: { pal: ['#b77859', '#60494a', '#342c35'], kind: 5 },
   arctic: { pal: ['#cfd6d9', '#a5aeb3', '#7b858a'], kind: 2 }, night: { pal: ['#2f3a52', '#1f283b', '#121824'], kind: 3 }, gold: { pal: ['#e8bd52', '#b88a2a', '#7a5a18'], kind: 0 },
 };
-const EMBLEM_PATH: Record<string, string> = {
+export const EMBLEM_PATH: Record<string, string> = {
+  compass: 'M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z',
+  mountain: 'M2 19L9 5l4 7 3-4 6 11z',
+  polar: 'M11 2h2v7l6-3 1 2-6 4 6 4-1 2-6-3v7h-2v-7l-6 3-1-2 6-4-6-4 1-2 6 3z',
+  beacon: 'M5 21h14v-2h-4l-1-9h2V5L12 2 8 5v5h2l-1 9H5z',
   star: 'M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z',
   skull: 'M12 3a8 8 0 00-5 14v3h10v-3A8 8 0 0012 3zM9 10a1.8 1.8 0 100 3.6A1.8 1.8 0 009 10zm6 0a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z',
   wolf: 'M3 3l5 4h8l5-4-1 9-4 3v5l-4-2-4 2v-5l-4-3z', eagle: 'M12 4l3 4 7-3-3 7-4 1 2 6-5-3-5 3 2-6-4-1-3-7 7 3z',
@@ -29,13 +37,13 @@ interface Props {
   /** Лёгкое «дыхание» техники для витрины. */
   idle?: boolean;
   /** Косметика: камуфляж и эмблема (не влияют на параметры). */
-  camoId?: string; emblemId?: string;
+  camoId?: string; emblemId?: string; presentation?: 'profile' | 'raised'; flip?: boolean;
 }
 
 interface Part { g: string; c2: string; c3: string; v: number; camo: number; fire: number }
 
 /** Векторная карточка танка. Силуэт зависит от класса; оттенок, камуфляж и детали — от модели. */
-export function TankArt({ cls, shape, rarity, size = 160, enemy = false, dead = false, className, hpRatio = 1, fire = 0, idle = false, camoId, emblemId }: Props) {
+export function TankArt({ cls, shape, rarity, size = 160, enemy = false, dead = false, className, hpRatio = 1, fire = 0, idle = false, camoId, emblemId, presentation = 'profile', flip = false }: Props) {
   const idx = shape < 0 ? 2 : shape;
   const skin = !enemy && camoId ? CAMO_STYLE[camoId] : undefined;
   const [c1, c2, c3] = enemy ? ENEMY : skin ? skin.pal : PALETTES[idx % PALETTES.length];
@@ -43,6 +51,9 @@ export function TankArt({ cls, shape, rarity, size = 160, enemy = false, dead = 
   const camo = skin ? skin.kind : idx % 4;
   const glow = rarity ? RARITY_GLOW[rarity] : 'transparent';
   const gid = useId();
+  const raised = presentation === 'raised';
+  const geometry = `${gid}shape`;
+  const markings = emblemId ? EMBLEM_PATH[emblemId] : undefined;
   const p: Part = { g: gid, c2, c3, v, camo, fire };
   return (
     <svg className={`tank-art ${className ?? ''}`} width={size} height={size * 0.56} viewBox="0 0 200 112" role="img" aria-label="Танк"
@@ -50,20 +61,26 @@ export function TankArt({ cls, shape, rarity, size = 160, enemy = false, dead = 
       <defs>
         <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor={c1} /><stop offset="0.55" stopColor={c2} /><stop offset="1" stopColor={c3} /></linearGradient>
         <linearGradient id={`${gid}t`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={c1} /><stop offset="1" stopColor={c2} /></linearGradient>
+        {raised && <filter id={`${gid}recess`} colorInterpolationFilters="sRGB">
+          <feComponentTransfer><feFuncR type="linear" slope=".54" /><feFuncG type="linear" slope=".62" /><feFuncB type="linear" slope=".69" /></feComponentTransfer>
+        </filter>}
       </defs>
       <ellipse cx="100" cy="101" rx="84" ry="5.5" fill="#000" opacity="0.4" />
       {rarity && rarity !== 'Обычная' && <ellipse cx="100" cy="99" rx="72" ry="4" fill={glow} opacity="0.28" />}
-      <g transform={enemy ? 'translate(200 0) scale(-1 1)' : undefined}>
+      <g transform={enemy !== flip ? 'translate(200 0) scale(-1 1)' : undefined}>
         <g className={idle ? 'tank-idle' : undefined}>
+          {raised && <use href={`#${geometry}`} transform="translate(-10 -7)" filter={`url(#${gid}recess)`} />}
+          <g id={geometry}>
           {idx < 40 && cls === 'light' && <Light {...p} />}
           {idx < 40 && cls === 'medium' && <Medium {...p} />}
           {idx < 40 && cls === 'heavy' && <Heavy {...p} />}
           {idx < 40 && cls === 'td' && <Td {...p} />}
           {idx < 40 && cls === 'arty' && <Arty {...p} />}
           {idx >= 40 && <FictionalHull {...p} model={idx - 40} />}
-          {emblemId && EMBLEM_PATH[emblemId] && (
+          </g>
+          {markings && (
             <g transform={`translate(${EMBLEM_POS[cls][0]} ${EMBLEM_POS[cls][1]}) scale(${EMBLEM_POS[cls][2]}) translate(-12 -12)`} opacity="0.92">
-              <path d={EMBLEM_PATH[emblemId]} fill="#f2e8c8" stroke="#1b1708" strokeWidth="1.2" strokeLinejoin="round" />
+              <path d={markings} fill="#f2e8c8" stroke="#1b1708" strokeWidth="1.2" strokeLinejoin="round" />
             </g>
           )}
         </g>
@@ -94,6 +111,7 @@ function Tracks({ x, w, y, h, wheels, c3 }: { x: number; w: number; y: number; h
   return (
     <g>
       <rect x={x} y={y} width={w} height={h} rx={h / 2} fill="#14181a" stroke="#07090a" strokeWidth="1.2" />
+      <path d={`M${x + h / 2} ${y + 3}H${x + w - h / 2}`} stroke="#aab8bf" opacity=".23" strokeWidth="1.25" />
       <rect x={x + 2} y={y + 1.6} width={w - 4} height={h - 3.2} rx={(h - 3) / 2} fill="none" stroke="#2c3438" strokeWidth="1.4" strokeDasharray="2.2 1.6" />
       {Array.from({ length: wheels }, (_, i) => {
         const cx = x + h / 2 + (i * (w - h)) / (wheels - 1);
@@ -101,6 +119,7 @@ function Tracks({ x, w, y, h, wheels, c3 }: { x: number; w: number; y: number; h
         return (
           <g key={i}>
             <circle cx={cx} cy={cy} r={r} fill={c3} stroke="#07090a" strokeWidth="1" />
+            <circle cx={cx} cy={cy} r={r * .73} fill="none" stroke="#92a0a9" opacity=".4" strokeDasharray="1 1.7" strokeWidth=".8" />
             <circle cx={cx} cy={cy} r={r * 0.55} fill="#1d2326" /><circle cx={cx} cy={cy} r={r * 0.2} fill="#5a666c" />
           </g>
         );
@@ -119,6 +138,8 @@ function Camo({ id, kind, c3, path }: { id: string; kind: number; c3: string; pa
       <g clipPath={`url(#${cp})`} fill={c3} opacity="0.5">
         {kind === 1 && (<><ellipse cx="80" cy="74" rx="16" ry="6" /><ellipse cx="124" cy="70" rx="14" ry="5" /><ellipse cx="102" cy="62" rx="12" ry="4" /></>)}
         {kind === 2 && (<><rect x="70" y="50" width="6" height="40" transform="rotate(25 73 70)" /><rect x="96" y="50" width="6" height="40" transform="rotate(25 99 70)" /><rect x="122" y="50" width="6" height="40" transform="rotate(25 125 70)" /></>)}
+        {kind === 4 && <path d="M43 69l36-19 20 9-24 18-21 4zm53 15 13-27 21 5 15-3 13 13-20 12z" />}
+        {kind === 5 && <path d="M53 88l30-45h9L62 88zm34 0 30-45h11L98 88zm36 0 30-45h10l-30 45z" opacity=".88" />}
         {kind === 3 && (<><circle cx="76" cy="72" r="6" /><circle cx="110" cy="66" r="7" /><circle cx="138" cy="74" r="5" /><circle cx="94" cy="58" r="4" /></>)}
       </g>
     </g>

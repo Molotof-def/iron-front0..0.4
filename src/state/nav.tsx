@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useMemo, useState } from 'react
 import type { ReactNode } from 'react';
 import type { Screen } from '../types';
 
-interface Nav { screen: Screen; focus: string | null; go: (s: Screen, focus?: string | null) => void }
+interface Nav { visit: number; screen: Screen; focus: string | null; go: (s: Screen, focus?: string | null) => void }
 const NavCtx = createContext<Nav | null>(null);
 export const useNav = (): Nav => {
   const c = useContext(NavCtx);
@@ -17,9 +17,9 @@ export function NavProvider({ children }: { children: ReactNode }) {
     const h = window.location.hash.replace('#', '') as Screen;
     return SCREENS.includes(h) ? h : /^friend_\d+$/.test(tg()?.initDataUnsafe?.start_param || '') ? 'profile' : 'base';
   };
-  const [state, setState] = useState<{ screen: Screen; focus: string | null }>({ screen: initial(), focus: null });
+  const [state, setState] = useState({ screen: initial(), focus: null as string | null, visit: 0 });
   const go = useCallback((screen: Screen, focus: string | null = null) => {
-    setState({ screen, focus });
+    setState((previous) => ({ screen, focus, visit: previous.visit + Number(Boolean(focus)) }));
     try { window.history.replaceState(null, '', `#${screen}`); } catch { /* ignore */ }
     window.scrollTo?.({ top: 0 });
   }, []);

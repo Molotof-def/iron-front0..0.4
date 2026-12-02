@@ -9,6 +9,8 @@ import './styles/laboratory.css';
 import './styles/front.css';
 import './styles/theme.css';
 import './styles/motion.css';
+import './styles/command.css';
+import './styles/inspection.css';
 
 applySettings();
 setupTelegram();

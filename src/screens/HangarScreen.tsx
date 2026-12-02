@@ -1,3 +1,5 @@
+import { TankStage } from '../components/TankStage';
+import { TankWorkshop } from '../components/Cosmetics';
 import { TankPhoto } from '../components/TankPhoto';
 import { useEffect, useMemo, useState } from 'react';
 import { CrewPanel } from '../components/Crew';
@@ -22,6 +24,7 @@ export function HangarScreen() {
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
   const [cmp, setCmp] = useState<string | null>(null);
+  const [workshop, setWorkshop] = useState(false);
   const [photo, setPhoto] = useState(false);
   const [cmpOpen, setCmpOpen] = useState(false);
   useEffect(() => { if (focus) setSel(focus); }, [focus]);
@@ -42,15 +45,14 @@ export function HangarScreen() {
   return (
     <div className="screen hangar-grid">
       <Panel id="tank-detail" className="selected" title={cur.c.name} icon="hangar" right={<span className="muted small">Парк {view.base.garage.used}/{view.base.garage.capacity}</span>}>
-        <div className={`showcase ${rarityClass(cur.c.rarity)}`}>
-          <TankArt cls={cur.c.class} shape={cur.c.shape} rarity={cur.c.rarity} size={300} idle camoId={cur.v.cosmetic && cur.v.cosmetic.camo !== 'default' ? cur.v.cosmetic.camo : undefined} emblemId={cur.v.cosmetic && cur.v.cosmetic.emblem !== 'none' ? cur.v.cosmetic.emblem : undefined} />
-        </div>
+        <TankStage key={cur.c.id} tank={cur.c} camo={cur.v.cosmetic?.camo} emblem={cur.v.cosmetic?.emblem} controls />
         <div className="tags"><ClassBadge cls={cur.c.class} /><span className={`chip ${rarityClass(cur.c.rarity)}`}>{cur.c.rarity}</span><span className="chip">{cur.c.country}</span><span className="chip">Ур. техники {cur.c.tier}</span></div>
         <p className="muted">{cur.c.desc}</p>
         
         <TankStats cfg={cur.c} v={cur.v} />
         {cur.v.owned ? <OwnedActions v={cur.v} cfg={cur.c} inSquad={inSquad} toggleSquad={toggleSquad} /> : <ProduceBlock v={cur.v} cfg={cur.c} />}
         <div className="hangar-tools">
+        {cur.v.owned && <Btn variant="primary" icon="wrench" onClick={() => setWorkshop(true)}>Мастерская</Btn>}
         <Btn variant="ghost" icon="info" onClick={() => { setCmp(cmp ?? rows.find((r) => r.c.id !== cur.c.id && r.v.owned)?.c.id ?? rows.find((r) => r.c.id !== cur.c.id)?.c.id ?? null); setCmpOpen(true); }}>Сравнить</Btn>
         <Btn variant="ghost" icon="info" onClick={() => setPhoto(true)}>Фоторежим</Btn>
         <Btn variant="ghost" icon="star" onClick={() => act('tank/favorite', { tankId: cur.c.id })}>{cur.v.favorite ? 'Убрать из избранного' : 'В избранное'}</Btn>
@@ -98,6 +100,9 @@ export function HangarScreen() {
         {shown.length > 18 && <div className="pager"><Btn variant="ghost" disabled={activePage === 0} onClick={() => setPage(activePage - 1)}>Назад</Btn><span>{activePage + 1} / {Math.ceil(shown.length / 18)}</span><Btn variant="ghost" disabled={(activePage + 1) * 18 >= shown.length} onClick={() => setPage(activePage + 1)}>Далее</Btn></div>}
       </Panel>
 
+      {workshop && <Modal open title="Мастерская" onClose={() => setWorkshop(false)}>
+        <TankWorkshop key={cur.c.id} tank={cur.c} state={cur.v} />
+      </Modal>}
       {photo && <TankPhoto tank={cur.c} state={cur.v} onClose={() => setPhoto(false)} />}
       <Modal open={cmpOpen} title="Сравнение техники" onClose={() => setCmpOpen(false)}>
         <label className="field">Сравнить с:

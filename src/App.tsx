@@ -1,4 +1,6 @@
-import { lazy, Suspense, useState } from 'react';
+import { CommandDesk } from './components/CommandDesk';
+import type { DeskEntry } from './components/CommandDesk';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { getSettings, saveSettings } from './lib/settings';
 import { tg } from './lib/telegram';
 import { Icon } from './components/Icon';
@@ -34,10 +36,25 @@ const SECTIONS: { title: string; items: Screen[] }[] = [
 const MOBILE = ['base', 'hangar', 'battle', 'quests'] as const;
 const MOBILE_MORE = ['build', 'research', 'profile'] as const;
 
+const SEARCH_SECTIONS: DeskEntry[] = (Object.keys(NAV) as Screen[]).map((screen) => ({
+  screen, title: NAV[screen].label, icon: NAV[screen].icon, kind: 'Раздел', keywords: NAV[screen].description,
+}));
+
 function Shell() {
   const { view, config, unread } = useGame();
-  const { screen, go } = useNav();
-  const [dialog, setDialog] = useState<'help' | 'menu' | 'resources' | null>(null);
+  const { screen, go, visit } = useNav();
+  const [dialog, setDialog] = useState<'help' | 'menu' | 'resources' | 'desk' | null>(null);
+  const shortcut = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl+K';
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || !['KeyK', 'k'].includes(event.code || event.key.toLowerCase())) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      event.preventDefault();
+      setDialog('desk');
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
   const goals = new Map(config.achievements.map((item) => [item.id, item.goal]));
   const claimable = view.quests.filter((q) => !q.claimed && q.progress >= q.goal).length +
     view.achievements.filter((item) => !item.claimed && item.value >= (item.revealed?.goal ?? goals.get(item.id) ?? Infinity)).length;
@@ -86,7 +103,13 @@ function Shell() {
             </button>
             <button className="help-top" aria-label="Справка" onClick={() => setDialog('help')}><Icon name="info" size={19} /></button>
           </div>
-          <ThemeButton />
+          <div className="front-tools">
+            <button type="button" className="theme-control command-launch" aria-label="Пульт командира" aria-haspopup="dialog"
+              aria-keyshortcuts="Control+K Meta+K" onClick={() => setDialog('desk')}>
+              <Icon name="search" size={19} /><span>Поиск</span><kbd>{shortcut}</kbd>
+            </button>
+            <ThemeButton />
+          </div>
           <ul className="resbar" aria-label="Ресурсы">
             {RES_ORDER.map((key) => <li key={key}>
               <button onClick={() => setDialog('resources')} aria-label={`${RES_LABEL[key]}: ${num(view.resources[key])}`}>
@@ -95,7 +118,7 @@ function Shell() {
             </li>)}
           </ul>
         </header>
-        <main className={`content ${view.tutorial.done ? '' : 'has-tut'}`} key={screen}>
+        <main className={`content ${view.tutorial.done ? '' : 'has-tut'}`} key={`${screen}:${visit}`}>
           {screen !== 'base' && screen !== 'research' && <header className="screen front-page-title">
             <h1>{page.label}</h1><p>{page.description}</p>
           </header>}
@@ -134,6 +157,10 @@ function Shell() {
         </div>)}</dl>
         <button className="btn btn-ghost" onClick={() => setDialog('help')}>Справка по ресурсам</button>
       </Modal>
+      {dialog === 'desk' && <CommandDesk sections={SEARCH_SECTIONS} onClose={() => setDialog(null)} onSelect={({ screen, focus }) => {
+        setDialog(null);
+        go(screen, focus);
+      }} />}
       <ToastHost />
     </div>
   );

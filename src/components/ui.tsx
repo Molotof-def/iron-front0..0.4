@@ -100,8 +100,8 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
     const opener = document.activeElement;
     const focusable = () => [...element.querySelectorAll<HTMLElement>(
       'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"]',
-    )].filter((node) => node.getClientRects().length > 0);
-    (focusable()[0] ?? element).focus({ preventScroll: true });
+    )].filter((node) => node.tabIndex >= 0 && node.getClientRects().length > 0);
+    (element.querySelector<HTMLElement>('[data-modal-focus]') ?? focusable()[0] ?? element).focus({ preventScroll: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') { close.current(); return; }
       if (event.key !== 'Tab') return;
