@@ -396,6 +396,10 @@ export const CAMOS = [
   { id: 'arctic', name: 'Арктика', req: { metric: 'wins', goal: 25 }, text: '25 побед в операциях' },
   { id: 'night', name: 'Ночной', req: { metric: 'passLevel', goal: 10 }, text: 'Пропуск: 10 уровень' },
   { id: 'gold', name: 'Золотой', req: { metric: 'passLevel', goal: 30 }, text: 'Пропуск: 30 уровень' },
+  { id: 'slate', name: 'Сланец', req: null, text: 'Доступен сразу' },
+  { id: 'rescue', name: 'Спасательный', req: null, text: 'Доступен сразу' },
+  { id: 'icebreak', name: 'Ледокол', req: { metric: 'commander', goal: 3 }, text: 'Командир 3 уровня' },
+  { id: 'ember', name: 'Уголь и медь', req: { metric: 'wins', goal: 10 }, text: '10 побед в операциях' },
 ];
 export const EMBLEMS = [
   { id: 'none', name: 'Без эмблемы', req: null, text: 'Доступно сразу' },
@@ -405,6 +409,10 @@ export const EMBLEMS = [
   { id: 'eagle', name: 'Орёл', req: { metric: 'pvpBest', goal: 1100 }, text: 'Рейтинг дуэлей 1100' },
   { id: 'crown', name: 'Корона', req: { metric: 'wins', goal: 100 }, text: '100 побед в операциях' },
   { id: 'dragon', name: 'Дракон', req: { metric: 'passLevel', goal: 20 }, text: 'Пропуск: 20 уровень' },
+  { id: 'compass', name: 'Компас', req: null, text: 'Доступен сразу' },
+  { id: 'mountain', name: 'Хребет', req: null, text: 'Доступна сразу' },
+  { id: 'polar', name: 'Снежинка', req: { metric: 'commander', goal: 3 }, text: 'Командир 3 уровня' },
+  { id: 'beacon', name: 'Маяк', req: { metric: 'wins', goal: 5 }, text: '5 побед в операциях' },
 ];
 
 // ---------- Кланы ----------

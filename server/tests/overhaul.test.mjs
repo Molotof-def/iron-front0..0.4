@@ -103,3 +103,16 @@ test('план исследований сохраняет цель, сумми�
   state = act(state, 'research/plan', { techId: null }, end);
   assert.equal(buildView(state, end).researchPlan, null);
 });
+
+test('мастерская применяет стартовые варианты и проверяет условия закрытых камуфляжей', () => {
+  const state = E.newPlayer(now);
+  assert.throws(() => act(state, 'cosmetic/equip', {
+    tankId: 't34', camo: 'icebreak', emblem: 'compass',
+  }), { code: 'locked' });
+  const changed = act(state, 'cosmetic/equip', { tankId: 't34', camo: 'rescue', emblem: 'compass' });
+  assert.deepEqual(buildView(changed, now).tanks.find((tank) => tank.id === 't34').cosmetic, {
+    camo: 'rescue', emblem: 'compass',
+  });
+  assert.deepEqual(changed.res, state.res);
+  assert.deepEqual(changed.tanks, state.tanks);
+});
