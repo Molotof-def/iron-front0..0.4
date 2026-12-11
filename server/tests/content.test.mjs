@@ -189,3 +189,63 @@ test('API: рейтинги топ-100, клановая война, сводк�
   const off = createGameApi({ store, authenticate: () => null, limiter: () => true, adminToken: '' });
   assert.equal((await off(({ method: 'GET', headers: { 'x-admin-token': '' } }), new URL('http://x/api/admin/stats'), async () => ({}))).status, 404, 'без ADMIN_TOKEN маршрут отключён');
 });
+
+test('база: ручной запас работает поверх старого начисления и собирается один раз', () => {
+  const hour = 3600_000;
+  let state = rich();
+  const credits = state.res.credits;
+  const rate = E.ratesOf(state).credits;
+  state = act(state, 'base/collect', { buildingId: 'hq' }, T0 + 8 * hour);
+  assert.equal(state.res.credits, credits + rate * 8 + Math.floor(rate / 2));
+  assert.equal(buildView(state, T0 + 8 * hour).buildings.find((b) => b.id === 'hq').output.credits, 0);
+  code(() => act(state, 'base/collect', { buildingId: 'hq' }, T0 + 8 * hour), 'empty_stock');
+  code(() => act(state, 'base/collect', { buildingId: 'constructor' }, T0 + 8 * hour), 'unknown_building');
+});
+
+test('рейд: выбор ведущего и точки входа, добыча и закреплённое улучшение', () => {
+  let state = rich(8);
+  E.grantTank(state, 'tiger', T0);
+  const target = { buildingId: 'factory', level: state.buildings.factory + 1 };
+  state = act(state, 'build/plan', target, T0);
+  assert.deepEqual(buildView(state, T0).buildPlan, target);
+  code(() => act(state, 'build/plan', { ...target, level: target.level + 1 }, T0), 'invalid_plan');
+  const squad = ['t34', 'tiger'];
+  code(() => act(state, 'raid/start', { squad, entry: 'toString' }, T0), 'unknown_entry');
+  code(() => act(state, 'raid/start', { squad, lead: 'unknown' }, T0), 'invalid_lead');
+  state = act(state, 'raid/start', { squad, entry: 'relay', lead: 'tiger' }, T0);
+  assert.equal(state.battle.squad[0].tankId, 'tiger');
+  assert.equal(state.battle.squad[0].aim, 18);
+  assert.equal(state.battle.squad[1].aim, 0);
+  assert.equal(buildView(state, T0).battle.raid.entry, 'relay');
+  state.battle.enemies[0].hp = 1;
+  state = act(state, 'battle/action', { battleId: state.battle.id, action: 'attack' }, T0);
+  state = act(state, 'battle/action', { battleId: state.battle.id, action: 'retreat' }, T0);
+  assert.equal(state.battle.reward.waves, 1);
+  assert.equal(state.clan.points, 1);
+  const credits = state.res.credits;
+  const battleId = state.battle.id;
+  state = act(state, 'battle/claim', { battleId }, T0);
+  assert.ok(state.res.credits > credits);
+  code(() => act(state, 'battle/claim', { battleId }, T0), 'no_battle');
+  state = act(state, 'build/start', { buildingId: 'factory' }, T0);
+  assert.equal(buildView(state, T0).buildPlan, null);
+  assert.equal(state.buildQueue[0].toLevel, target.level);
+});
+
+test('клановая операция: порог группы, личный вклад, защита от дубля и смена недели', () => {
+  const week = D.weekIndex(T0);
+  const stage = D.CLAN_STAGES[0];
+  const claim = (state, clan, now = T0) => act(state, 'clan/stage-claim', { stageId: stage.id }, now, { clan });
+  let state = rich(8);
+  state.clan.week = week;
+  const clan = { inClan: true, week, members: 2, total: Math.ceil(D.clanGoal(2) * stage.ratio) };
+  code(() => claim(state, clan), 'not_done');
+  state.clan.points = 10;
+  code(() => claim(state, { ...clan, total: clan.total - 1 }), 'not_done');
+  const credits = state.res.credits;
+  state = claim(state, clan);
+  assert.equal(state.res.credits, credits + stage.reward.credits);
+  assert.deepEqual(buildView(state, T0).clan.stagesClaimed, [stage.id]);
+  code(() => claim(state, clan), 'already_claimed');
+  code(() => claim(state, clan, D.weekEndsAt(T0)), 'clan_week_changed');
+});

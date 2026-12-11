@@ -1,20 +1,32 @@
+import { winterDates } from '../components/WinterFestival';
 import { DispatchDesk } from '../components/DispatchDesk';
 import type { ReactNode } from 'react';
 import { Supply } from '../components/Supply';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BaseScene } from '../components/BaseScene';
 import { DailyBonusPanel, TutorialPanel } from '../components/Guide';
+import { buildingEffects, UpgradeTarget } from '../components/BaseUpgrade';
+import { TankArt } from '../components/TankArt';
 import { Icon } from '../components/Icon';
-import { Bar, Btn, Panel } from '../components/ui';
+import { Bar, Btn, Panel, ResIcon } from '../components/ui';
 import { useGame } from '../state/GameProvider';
 import { useNav } from '../state/nav';
-import { num, timeAgo } from '../lib/format';
+import { costEntries, duration, focusPanel, num, RES_LABEL, timeAgo } from '../lib/format';
+import type { BuildingId } from '../types';
 
 export function BaseScreen() {
   const { view, config, now, markSeen, act, busy } = useGame();
   const [supplies, setSupplies] = useState(false);
-  const { go } = useNav();
+  const [selected, setSelected] = useState<BuildingId>('factory');
+  const { go, focus } = useNav();
+  useEffect(() => {
+    if (focus === 'after-raid') focusPanel('outpost-upgrade');
+  }, [focus]);
   const names = useMemo(() => Object.fromEntries(config.buildings.map((b) => [b.id, b.name])), [config]);
+  const posts = view.buildings.filter((building) => Object.keys(building.output).length > 0);
+  const selectedPost = view.buildings.find((building) => building.id === selected);
+  const nextEffects = selectedPost?.next ? buildingEffects(selected, selectedPost.next.level, view) : [];
+  const roster = view.squad.map((id) => ({ tank: config.tanks.find((t) => t.id === id), style: view.tanks.find((t) => t.id === id)?.cosmetic }));
   const tank = (id: string) => config.tanks.find((t) => t.id === id)?.name ?? id;
   const tech = (id: string) => config.techs.find((t) => t.id === id)?.name ?? id;
 
@@ -41,20 +53,23 @@ export function BaseScreen() {
   if (view.referral.link && view.referral.invited === 0 && view.stats.wins >= 1) hints.push({ icon: 'profile', text: 'Пригласите друга — получите награду за каждого', to: () => go('profile') });
   if (!hints.length) hints.push({ icon: 'info', text: 'Копите ресурсы для следующего улучшения штаба', to: () => go('build', 'hq') });
 
+  const festival = view.festival;
+  const winterOpen = festival.phase === 'active' || festival.phase === 'upcoming';
+  const readyRewards = festival.contracts.filter((item) => !item.claimed && item.progress >= item.goal && item.startsAt <= view.serverTime).length;
   const xpPct = view.commander.xpNext > view.commander.xpBase ? view.commander.xp - view.commander.xpBase : 1;
   const xpMax = Math.max(1, view.commander.xpNext - view.commander.xpBase);
 
   return (
-    <div className="screen base-grid">
-      <section className="command-hero">
+    <div className="screen base-grid outpost-base">
+      <section className={`command-hero${winterOpen ? ' winter-command' : ''}`}>
         <div className="command-copy">
           <h1>Командный<br />центр</h1>
           <p>Уровень базы {view.base.level} · {view.nickname}</p>
           <div className="command-actions">
             <Btn variant="amber" icon="battle" disabled={busy} onClick={async () => {
               if (view.intro.available && !await act('intro/start')) return;
-              go('battle', view.expedition ? 'expedition' : null);
-            }}>{view.battle ? 'К текущему бою' : view.expedition ? 'Продолжить экспедицию' : view.intro.available ? 'Первый выезд' : 'Выбрать операцию'}<Icon name="arrow" size={17} /></Btn>
+              go('battle', view.expedition ? 'expedition' : !view.battle && !view.intro.available && view.commander.level >= view.raid.minLevel ? 'raid' : null);
+            }}>{view.battle ? 'К текущему бою' : view.expedition ? 'Продолжить экспедицию' : view.intro.available ? 'Первый выезд' : view.commander.level >= view.raid.minLevel ? 'Собрать отряд в рейд' : 'Выбрать операцию'}<Icon name="arrow" size={17} /></Btn>
             <Btn variant="ghost" icon="hangar" onClick={() => go('hangar')}>Ангар</Btn>
           </div>
         </div>
@@ -64,11 +79,47 @@ export function BaseScreen() {
         </div>
       </section>
 
+      {festival.phase !== 'archive' && <button className="winter-link" onClick={() => go('quests', 'festival')}>
+        <Icon name="star" size={22} />
+        <span><strong>{festival.title}</strong><small>{festival.phase === 'claim' ? 'Выдача наград фестиваля' : winterDates(festival)}</small></span>
+        {readyRewards > 0 && <span className="winter-link-count" aria-label={`Готовых контрактов: ${readyRewards}`}>{readyRewards}</span>}
+        <Icon name="arrow" size={18} />
+      </button>}
+
       <nav className="command-deck" aria-label="Быстрый доступ">
         <button onClick={() => go('build')}><Icon name="build" size={21} /><span><b>Строительство</b><small>В работе {view.buildQueue.length}/{view.base.buildSlots}</small></span><Icon name="arrow" size={15} /></button>
         <button onClick={() => go('research')}><Icon name="research" size={21} /><span><b>Лаборатория</b><small>Занято слотов {view.researchQueue.length}/{view.base.researchSlots}</small></span><Icon name="arrow" size={15} /></button>
-        <button onClick={() => setSupplies(true)}><Icon name="steel" size={21} /><span><b>Снабжение</b><small>Обмен ресурсов</small></span><Icon name="arrow" size={15} /></button>
+        <button onClick={() => go('profile', 'clan')}><Icon name="flag" size={21} /><span><b>Клан</b><small>Недельная операция</small></span><Icon name="arrow" size={15} /></button>
       </nav>
+
+      <Panel title="Территория базы" icon="base" className="scene-panel" right={<span className="muted small">Нажмите на здание</span>}>
+        <BaseScene buildings={view.buildings} names={names} selected={selected} now={now()} onSelect={(id) => {
+          setSelected(id); focusPanel('outpost-inspect');
+        }} />
+        <div className="outpost-inspect" id="outpost-inspect">
+          <div>
+            <b>{names[selected]}</b>
+            <small className="muted">{selectedPost?.queued ? `Строится до уровня ${selectedPost.queued.toLevel} · осталось ${duration((selectedPost.queued.endsAt - now()) / 1000)}` : selectedPost?.level ? `Уровень ${selectedPost.level}` : 'Площадка свободна'}</small>
+            {!!nextEffects.length && <details className="outpost-effects" key={selected} open>
+              <summary>На уровне {selectedPost?.next?.level}</summary>
+              <ul>{nextEffects.map((effect) => <li key={effect}>{effect}</li>)}</ul>
+            </details>}
+          </div>
+          <Btn variant="ghost" icon="arrow" onClick={() => go('build', selected)}>К зданию</Btn>
+        </div>
+        <div className="outpost-production">
+          <h3>Запасы к сбору</h3>
+          <p className="small muted">Дополнительное производство копится до двух часов.</p>
+          <ul>{posts.map((post) => {
+            const output = costEntries(post.output);
+            return <li key={post.id}>
+              <b>{names[post.id]}</b>
+              {output.length ? <ul className="reward-list small">{output.map(([key, amount]) => <li key={key} title={RES_LABEL[key]}><ResIcon k={key} size={14} />{num(amount)}</li>)}</ul> : <small className="muted">Пополняется</small>}
+              <Btn variant={output.length ? 'amber' : 'ghost'} disabled={!output.length || busy} aria-label={`Собрать запасы — ${names[post.id]}`} onClick={() => act('base/collect', { buildingId: post.id }, 'Запасы собраны')}>Собрать</Btn>
+            </li>;
+          })}</ul>
+        </div>
+      </Panel>
 
       <DispatchDesk jobs={active} now={now()} slots={[
         { title: 'Строительство', active: view.buildQueue.length, total: view.base.buildSlots },
@@ -76,11 +127,15 @@ export function BaseScreen() {
         { title: 'Исследования', active: view.researchQueue.length, total: view.base.researchSlots },
       ]} />
 
-      <Panel title="Территория базы" icon="base" className="scene-panel" right={<span className="muted small">Нажмите на здание</span>}>
-        <BaseScene buildings={view.buildings} names={names} selected={null} onSelect={(id) => go('build', id)} />
-      </Panel>
-
       <div className="side-col">
+        <UpgradeTarget />
+        <section className="outpost-roster">
+          <h3>Дежурный отряд</h3>
+          <ul>{roster.map(({ tank: model, style }) => model && <li key={model.id}>
+            <button onClick={() => go('hangar', model.id)}><TankArt cls={model.class} shape={model.shape} size={82} camoId={style?.camo} emblemId={style?.emblem} /><span>{model.name}</span></button>
+          </li>)}</ul>
+          <Btn variant="ghost" icon="battle" onClick={() => go('battle', 'raid')}>{view.battle ? 'К текущему бою' : 'Подготовить рейд'}</Btn>
+        </section>
         <section className="front-activity">
           <h2>Сводка штаба</h2>
           <button className="front-next" onClick={hints[0].to}><Icon name={hints[0].icon} size={19} /><span>{hints[0].text}</span><Icon name="arrow" size={16} /></button>

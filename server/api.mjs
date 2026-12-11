@@ -5,7 +5,7 @@ import * as E from './game/engine.mjs';
 import { buildConfig, buildView } from './game/view.mjs';
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-const AUDITED = new Set(['supply/buy', 'raid/start', 'campaign/claim', 'clan/war-claim', 'tank/module', 'item/craft', 'pvp/start', 'pvp/season-claim', 'pvp/defense', 'pass/claim', 'clan/claim', 'tank/skill', 'tank/respec', 'cosmetic/equip', 'referral/claim', 'weekly/claim', 'profile/notify', 'build/start', 'build/cancel', 'tank/produce', 'tank/produce-cancel', 'tank/upgrade', 'research/start',
+const AUDITED = new Set(['festival/claim', 'festival/parcel', 'festival/beacon', 'base/collect', 'clan/stage-claim', 'supply/buy', 'raid/start', 'campaign/claim', 'clan/war-claim', 'tank/module', 'item/craft', 'pvp/start', 'pvp/season-claim', 'pvp/defense', 'pass/claim', 'clan/claim', 'tank/skill', 'tank/respec', 'cosmetic/equip', 'referral/claim', 'weekly/claim', 'profile/notify', 'build/start', 'build/cancel', 'tank/produce', 'tank/produce-cancel', 'tank/upgrade', 'research/start',
   'research/cancel', 'battle/start', 'battle/claim', 'quest/claim', 'achievement/claim', 'profile/nickname']);
 
 export function summarize(state) {
@@ -47,6 +47,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
       id: info.id, name: info.name, tag: info.tag, total: info.total, goal: D.clanGoal(info.members.length), maxMembers: D.CLAN.maxMembers,
       members: info.members.map((m) => ({ nickname: m.nickname, level: m.level, points: m.points, gameId: m.gameId, officer: m.officer, leader: m.id === info.leader, me: m.id === userId })),
       weekEndsAt: D.weekEndsAt(now),
+      stages: D.CLAN_STAGES.map((stage) => ({ ...stage, goal: Math.ceil(D.clanGoal(info.members.length) * stage.ratio) })),
     };
     return { clan, list };
   };
@@ -163,9 +164,10 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
         const stats = await safe(() => store.referralStats(user.id), { invited: 0, qualified: 0 });
         let opponent = null; let clan = null;
         if (action === 'pvp/start' && /^\d{3,15}$/.test(String(body.opponentId ?? ''))) opponent = await safe(() => store.pvpOpponent(String(body.opponentId)), null);
-        if (action === 'clan/claim') {
-          const info = await safe(async () => { const id = await store.clanOf(user.id); return id ? store.clanInfo(id, D.weekIndex(clock())) : null; }, null);
-          clan = info ? { inClan: true, total: info.total, members: info.members.length } : { inClan: false, total: 0, members: 0 };
+        if (action === 'clan/claim' || action === 'clan/stage-claim') {
+          const week = D.weekIndex(clock());
+          const info = await safe(async () => { const id = await store.clanOf(user.id); return id ? store.clanInfo(id, week) : null; }, null);
+          clan = info ? { inClan: true, total: info.total, members: info.members.length, week } : { inClan: false, total: 0, members: 0 };
         }
         let clanWar = null;
         if (action === 'clan/war-claim') {
@@ -201,7 +203,7 @@ export function createGameApi({ store, authenticate, limiter, timeScale = 1, clo
 /** В журнал попадают только идентификаторы объектов: никаких токенов, initData и текстов пользователя. */
 function auditPayload(action, body) {
   const pick = {};
-  for (const k of ['buildingId', 'tankId', 'techId', 'missionId', 'questId', 'achievementId', 'queueId', 'battleId', 'offerId']) {
+  for (const k of ['buildingId', 'tankId', 'techId', 'missionId', 'questId', 'achievementId', 'queueId', 'battleId', 'offerId', 'stageId', 'entry', 'lead', 'rewardId']) {
     if (typeof body[k] === 'string') pick[k] = body[k].slice(0, 40);
   }
   if (Array.isArray(body.squad)) pick.squad = body.squad.filter((x) => typeof x === 'string').slice(0, 5).map((x) => x.slice(0, 24));

@@ -373,12 +373,13 @@ export const PROFILE_STYLE = {
     { id: 'commander', name: 'Командир', icon: 'profile' },
     { id: 'sentinel', name: 'Дозорный', icon: 'radar' },
     { id: 'relay', name: 'Ретранслятор', icon: 'power' },
+    { id: 'northlight', name: 'Полярный маяк', icon: 'star' },
   ],
   frame: [
-    { id: 'factory', name: 'Сталь' }, { id: 'alloy', name: 'Сплав' }, { id: 'amber', name: 'Янтарь' },
+    { id: 'factory', name: 'Сталь' }, { id: 'alloy', name: 'Сплав' }, { id: 'amber', name: 'Янтарь' }, { id: 'iceglass', name: 'Ледяное стекло' },
   ],
   title: [
-    { id: 'rank', name: 'Звание командира' }, { id: 'frontier', name: 'Страж рубежа' }, { id: 'pathfinder', name: 'Картограф' },
+    { id: 'rank', name: 'Звание командира' }, { id: 'frontier', name: 'Страж рубежа' }, { id: 'pathfinder', name: 'Картограф' }, { id: 'lamplighter', name: 'Хранитель огней' },
   ],
 };
 export const PROFILE_DEFAULT = { avatar: 'commander', frame: 'factory', title: 'rank' };
@@ -391,6 +392,7 @@ export const PASS_REWARDS = Array.from({ length: PASS.levels }, (_, i) => {
 // ---------- Косметика (не влияет на силу) ----------
 export const CAMOS = [
   { id: 'default', name: 'Заводской', req: null, text: 'Доступен сразу' },
+  { id: 'polar_night', name: 'Полярная ночь', req: { metric: 'festivalWinter', goal: 6 }, text: 'Получите награды за 6 контрактов «Полярных огней»' },
   { id: 'desert', name: 'Пустыня', req: { metric: 'commander', goal: 5 }, text: 'Командир 5 уровня' },
   { id: 'forest', name: 'Лесной', req: { metric: 'commander', goal: 10 }, text: 'Командир 10 уровня' },
   { id: 'arctic', name: 'Арктика', req: { metric: 'wins', goal: 25 }, text: '25 побед в операциях' },
@@ -420,6 +422,17 @@ export const CLAN = { minLevel: 5, maxMembers: 30, goalPerMember: 300, minName: 
   points: { recon: 5, defense: 8, capture: 8, trial: 6, boss: 15, pvp: 10 },
   reward: { credits: 1000, steel: 300, scrap: 100, science: 80 } };
 export const clanGoal = (members) => CLAN.goalPerMember * Math.max(1, Math.min(members, CLAN.maxMembers));
+export const CLAN_STAGES = [
+  { id: 'relay', name: 'Ретранслятор', ratio: 0.25, minPoints: 5, reward: { credits: 150, steel: 35 } },
+  { id: 'depot', name: 'Склад', ratio: 0.5, minPoints: 10, reward: { credits: 250, scrap: 45 } },
+  { id: 'station', name: 'Станция', ratio: 0.75, minPoints: 15, reward: { credits: 350, science: 35 } },
+];
+export const BASE_OUTPUT = { hq: ['credits'], factory: ['steel', 'scrap'], lab: ['science'] };
+export const RAID_ENTRIES = {
+  gate: { name: 'Главный шлюз', bonus: 'Стартовый щит' },
+  relay: { name: 'Релейный коридор', bonus: 'Прицел для первого залпа' },
+};
+
 
 // ---------- Напоминания бота ----------
 export const NOTIFY_TYPES = ['builds', 'fuel', 'bonus', 'event'];

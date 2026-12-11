@@ -1,3 +1,4 @@
+import { festivalView } from './festival.mjs';
 import { EXPEDITION, matchesRoute } from './expedition.mjs';
 // Представление состояния для клиента: только производные и безопасные данные.
 import * as D from './data.mjs';
@@ -33,7 +34,7 @@ export function buildConfig() {
     dailyBonus: D.DAILY_BONUS,
     items: D.ITEMS, modules: D.MODULES.map((m) => ({ id: m.id, name: m.name, desc: m.desc })), moduleMax: D.MODULE_MAX,
     campaign: D.CAMPAIGN.map((c) => ({ id: c.id, title: c.title, intro: c.intro, reward: c.reward, stages: c.stages.map((st) => st.id) })),
-    raid: D.RAID, war: { minPoints: D.WAR.minPoints, bands: D.WAR.bands },
+    raid: { ...D.RAID, entries: D.RAID_ENTRIES }, war: { minPoints: D.WAR.minPoints, bands: D.WAR.bands },
     ranks: D.RANKS, profileStyle: D.PROFILE_STYLE,
     crew: D.CREW,
     skills: Object.fromEntries(Object.keys(D.CLASSES).map((c) => [c, D.skillsFor(c).map((k) => ({ id: k.id, name: k.name, desc: k.desc, max: k.max }))])),
@@ -132,7 +133,7 @@ export function buildView(state, now, opts = {}) {
       level: to, cost: D.buildCost(id, to), seconds: sec(E.buildDurationMs(state, id, to, ts, bonuses)),
       reqHq: D.requiredHq(id, to), reqCommander: id === 'hq' ? D.requiredCommander(to) : 0,
     };
-    return { id, level: lvl, queued, next, problem: next ? problemOf(E.checkBuild(state, id)) : null };
+    return { id, level: lvl, queued, next, output: E.baseOutput(state, id), problem: next ? problemOf(E.checkBuild(state, id)) : null };
   });
 
   const tanks = D.TANKS.map((def) => {
@@ -178,6 +179,7 @@ export function buildView(state, now, opts = {}) {
   });
 
   return {
+    festival: festivalView(state, now),
     profileStyle: { ...D.PROFILE_DEFAULT, ...state.profileStyle },
     profileUnlocks: Object.fromEntries(Object.entries(D.PROFILE_DEFAULT).map(([k, id]) => [k, [id, ...(state.profileUnlocks?.[k] || [])]])),
     intro: { available: !state.stats.battles && !state.introCompleted && !state.battle && !state.expedition, done: Boolean(state.introCompleted) },
@@ -197,7 +199,7 @@ export function buildView(state, now, opts = {}) {
       squadLimit: D.squadLimit(hangar), maxTankLevel: D.maxTankLevel(state.buildings.training),
       freeRepairs: D.freeRepairs(state.buildings.repair), intel,
     },
-    buildings, buildQueue: state.buildQueue, produceQueue: state.produceQueue, researchQueue: state.researchQueue, researchPlan: E.researchPlan(state, ts),
+    buildings, buildPlan: state.buildPlan ?? null, buildQueue: state.buildQueue, produceQueue: state.produceQueue, researchQueue: state.researchQueue, researchPlan: E.researchPlan(state, ts),
     tanks, techs, missions, squad: state.squad, battle: battleView(state.battle),
     quests, questsResetAt: E.nextDayAt(now), achievements,
     tutorial: { step: state.tutorial.step, total: D.TUTORIAL.length, done: state.tutorial.done, ready: E.tutorialReady(state) },
@@ -205,8 +207,8 @@ export function buildView(state, now, opts = {}) {
     weekly: E.weeklyStatus(state, now),
     notify: state.notify.enabled, notifyTypes: state.notify.types,
     pvp: pvpView(state, now), pass: passView(state, now), cosmetics: cosmeticsView(state),
-    clan: { points: state.clan.points, claimed: state.clan.claimedWeek === state.clan.week, week: state.clan.week, goalPerMember: D.CLAN.goalPerMember, prevWeek: state.clan.prevWeek, prevPoints: state.clan.prevPoints, warClaimed: state.clan.warClaimedWeek === state.clan.prevWeek },
-    items: state.items, raid: { best: state.raid.best, used: state.raid.used, attempts: D.RAID.attempts, fuel: D.RAID.fuel, minLevel: D.RAID.minLevel, season: state.raid.season },
+    clan: { points: state.clan.points, stagesClaimed: state.clan.stagesClaimed || [], claimed: state.clan.claimedWeek === state.clan.week, week: state.clan.week, goalPerMember: D.CLAN.goalPerMember, prevWeek: state.clan.prevWeek, prevPoints: state.clan.prevPoints, warClaimed: state.clan.warClaimedWeek === state.clan.prevWeek },
+    items: state.items, raid: { best: state.raid.best, used: state.raid.used, attempts: D.RAID.attempts, fuel: E.raidCost(state, bonuses), minLevel: D.RAID.minLevel, season: state.raid.season },
     campaign: { claimed: state.campaign.claimed },
     referral: { ...E.referralStatus(state, opts.referral), link: opts.referralLink || null, welcomed: state.referral.welcomed },
     stats: state.stats, events: state.events, legacy: state.legacy ? { importedAt: state.legacy.importedAt } : null,

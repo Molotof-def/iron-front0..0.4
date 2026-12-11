@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { WinterCalendar, WinterFestival } from '../components/WinterFestival';
+import { useNav } from '../state/nav';
 import { Icon } from '../components/Icon';
 import { PassPanel } from '../components/Pass';
 import { Tabs } from '../components/Tabs';
@@ -17,12 +19,18 @@ function Reward({ r }: { r: Cost & { xp?: number } }) {
   );
 }
 
-type QTab = 'daily' | 'pass' | 'event' | 'calendar';
+type QTab = 'daily' | 'pass' | 'event' | 'calendar' | 'festival';
 
 export function QuestsScreen() {
   const { view, config, act, busy, now } = useGame();
   const [page, setPage] = useState(0);
-  const [tab, setTab] = useState<QTab>('daily');
+  const { focus, go } = useNav();
+  const [tab, setTab] = useState<QTab>(focus === 'festival' || focus === 'calendar' || focus === 'pass' || focus === 'event' ? focus : 'daily');
+  const selectTab = (next: QTab) => {
+    if (next === 'festival' && tab !== 'festival') go('quests', 'festival');
+    else if (tab === 'festival' && next !== 'festival') go('quests', next);
+    else setTab(next);
+  };
   const details = new Map(view.achievements.map((row) => [row.id, row]));
   const achievements = config.achievements.map((item) => {
     const current = details.get(item.id)!;
@@ -33,10 +41,12 @@ export function QuestsScreen() {
   const left = Math.max(0, (view.questsResetAt - now()) / 1000);
   return (
     <div className="screen">
-      <Tabs<QTab> value={tab} onChange={setTab} tabs={[
+      <Tabs<QTab> value={tab} onChange={selectTab} tabs={[
         { id: 'daily', label: 'Задания', icon: 'quests' }, { id: 'pass', label: 'Пропуск', icon: 'star', badge: passReady > 0 ? passReady : null }, { id: 'event', label: 'Событие', icon: 'flag' }, { id: 'calendar', label: 'Календарь', icon: 'clock' },
+        { id: 'festival', label: 'Фестиваль', icon: 'star' },
       ]} />
-      {tab === 'calendar' && <Panel title="Календарь событий" icon="clock">
+      {tab === 'festival' && <WinterFestival />}
+      {tab === 'calendar' && <><WinterCalendar open={() => selectTab('festival')} /><Panel title="Календарь событий" icon="clock">
         <p className="muted small">Расписание в вашем часовом поясе.</p>
         <ol className="calendar-list">{[
           [view.questsResetAt, 'Новые ежедневные задания'],
@@ -45,7 +55,7 @@ export function QuestsScreen() {
           [view.pass.endsAt, `Завершение · ${view.pass.seasonTitle}`],
         ].sort((a, b) => Number(a[0]) - Number(b[0])).map(([time, title]) =>
           <li key={title}><b>{title}</b><time dateTime={new Date(time).toISOString()}>{new Date(time).toLocaleString('ru-RU')}</time></li>)}</ol>
-      </Panel>}
+      </Panel></>}
       {tab === 'pass' && <PassPanel />}
       {tab === 'event' && <div className="quests-grid"><WeeklyPanel /></div>}
       {tab === 'daily' && <div className="quests-grid">

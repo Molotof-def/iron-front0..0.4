@@ -11,6 +11,7 @@ export const CAMO_STYLE: Record<string, { pal: string[]; kind: number }> = {
   desert: { pal: ['#b79c63', '#8f7a4b', '#5e4f30'], kind: 1 }, forest: { pal: ['#4f6b3a', '#38502b', '#233619'], kind: 1 },
   slate: { pal: ['#909eaa', '#566676', '#2d3843'], kind: 4 },
   rescue: { pal: ['#ffd179', '#df852e', '#763625'], kind: 5 },
+  polar_night: { pal: ['#527a91', '#274352', '#110f28'], kind: 4 },
   icebreak: { pal: ['#d3effa', '#79a6c1', '#306281'], kind: 4 },
   ember: { pal: ['#b77859', '#60494a', '#342c35'], kind: 5 },
   arctic: { pal: ['#cfd6d9', '#a5aeb3', '#7b858a'], kind: 2 }, night: { pal: ['#2f3a52', '#1f283b', '#121824'], kind: 3 }, gold: { pal: ['#e8bd52', '#b88a2a', '#7a5a18'], kind: 0 },

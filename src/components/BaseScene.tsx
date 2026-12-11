@@ -1,3 +1,5 @@
+import { useId } from 'react';
+import { duration } from '../lib/format';
 import type { BuildingId, BuildingView } from '../types';
 
 interface Plot { id: BuildingId; x: number; y: number; w: number; h: number; name: string }
@@ -41,18 +43,19 @@ function Glyph({ id, w, h }: { id: BuildingId; w: number; h: number }) {
   }
 }
 
-interface Props { buildings: BuildingView[]; names: Record<string, string>; selected: string | null; onSelect: (id: BuildingId) => void }
+interface Props { buildings: BuildingView[]; names: Record<string, string>; selected: string | null; now: number; onSelect: (id: BuildingId) => void }
 
 /** Тактическая карта базы: здания, дороги, патрули и индикаторы строительства. */
-export function BaseScene({ buildings, names, selected, onSelect }: Props) {
+export function BaseScene({ buildings, names, selected, now, onSelect }: Props) {
+  const gridId = useId();
   const byId = Object.fromEntries(buildings.map((b) => [b.id, b])) as Record<BuildingId, BuildingView>;
   return (
     <svg className="scene" viewBox="0 0 800 560" role="group" aria-label="Карта базы" preserveAspectRatio="xMidYMid meet">
       <defs>
-        <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" className="grid-line" /></pattern>
+        <pattern id={gridId} width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" className="grid-line" /></pattern>
       </defs>
       <rect width="800" height="560" className="scene-bg" />
-      <rect width="800" height="560" fill="url(#grid)" />
+      <rect width="800" height="560" fill={`url(#${gridId})`} />
       <path d={ROADS} className="road" />
       <g className="patrol p1"><rect width="20" height="10" rx="2" /><rect x="8" y="-2" width="14" height="4" rx="1" /></g>
       <g className="patrol p2"><rect width="20" height="10" rx="2" /><rect x="8" y="-2" width="14" height="4" rx="1" /></g>
@@ -61,20 +64,28 @@ export function BaseScene({ buildings, names, selected, onSelect }: Props) {
         const b = byId[p.id];
         if (!b) return null;
         const built = b.level > 0;
-        const building = Boolean(b.queued);
+        const remaining = b.queued ? Math.max(0, b.queued.endsAt - now) / 1000 : null;
+        const building = remaining !== null;
+        const hasOutput = Object.values(b.output).some((amount) => amount > 0);
         return (
           <g
-            key={p.id} className={`plot ${built ? 'built' : 'empty'} ${building ? 'working' : ''} ${selected === p.id ? 'sel' : ''}`}
-            transform={`translate(${p.x} ${p.y})`} tabIndex={0} role="button" aria-label={`${names[p.id] ?? p.name}, уровень ${b.level}`}
+            key={p.id} className={`plot ${built ? 'built' : 'empty'} level-${Math.min(3, b.level)} ${building ? 'working' : ''} ${selected === p.id ? 'sel' : ''}`}
+            transform={`translate(${p.x} ${p.y})`} tabIndex={0} role="button" aria-label={`${names[p.id] ?? p.name}, уровень ${b.level}${building ? `, осталось ${duration(remaining)}` : hasOutput ? `, запас готов` : ''}`}
             onClick={() => onSelect(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id); } }}
           >
+            {b.level >= 2 && <rect x="-5" y="-4" width={p.w + 10} height={p.h + 12} rx="9" className="outpost-foundation" />}
             {built ? <Glyph id={p.id} w={p.w} h={p.h} /> : <rect width={p.w} height={p.h} rx="5" className="b-empty" />}
+            {b.level >= 3 && <path d={`M8 12V8h18m${p.w - 52} 0h18v4M8 ${p.h - 18}v10h18m${p.w - 52} 0h18v-10`} className="outpost-trim" />}
             {b.level >= 2 && <g aria-hidden="true">{Array.from({ length: Math.min(5, b.level - 1) }, (_, i) =>
               <circle key={i} cx={14 + i * 10} cy={p.h - 7} r={2.2} className="b-amber" />)}</g>}
             {building && <rect width={p.w} height={p.h} rx="5" className="b-working" />}
             <g transform={`translate(8 ${p.h + 16})`}>
               <text className="plot-name">{p.name}</text>
             </g>
+            {(building || hasOutput) && <g className="outpost-map-status" transform={`translate(${p.w / 2} ${p.h / 2})`}>
+              <rect x="-45" y="-13" width="90" height="26" rx="5" />
+              <text dy="5" textAnchor="middle">{building ? duration(remaining) : 'Запас'}</text>
+            </g>}
             <g transform={`translate(${p.w - 4} 4)`}>
               <circle r="13" className={`lvl ${building ? 'lvl-up' : ''}`} />
               <text className="lvl-t" textAnchor="middle" dy="4.5">{built ? b.level : '+'}</text>

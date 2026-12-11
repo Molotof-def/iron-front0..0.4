@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api/client';
 import { Icon } from './Icon';
 import { Bar, Btn, Modal, Panel, ResIcon } from './ui';
+import { useNav } from '../state/nav';
 import { useGame } from '../state/GameProvider';
 import { costEntries, duration, num } from '../lib/format';
 import { haptic } from '../lib/telegram';
@@ -12,6 +13,7 @@ import type { ClanData } from '../types';
 /** Кланы: состав и очки хранит сервер; общая недельная цель клана даёт награду каждому участнику. */
 export function ClanPanel() {
   const { view, config, act, busy, notify, now } = useGame();
+  const { go } = useNav();
   const [data, setData] = useState<ClanData | null>(null);
   const [q, setQ] = useState('');
   const [name, setName] = useState(''); const [tag, setTag] = useState('');
@@ -22,7 +24,15 @@ export function ClanPanel() {
   const load = useCallback(async (query: string) => {
     try { setData(await api.clan(query)); } catch (e) { notify('err', (e as ApiError).message || 'Не удалось загрузить кланы.'); }
   }, [notify]);
-  useEffect(() => { if (!locked) void load(''); }, [locked, load]);
+  useEffect(() => { if (!locked) void load(''); }, [locked, load, view.clan.week, view.clan.points]);
+  const clanId = data?.clan?.id;
+  useEffect(() => {
+    if (!clanId) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load('');
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [clanId, load]);
 
   const op = async (kind: 'create' | 'join' | 'leave', payload: Record<string, unknown> = {}, ok?: string) => {
     if (working) return;
@@ -43,15 +53,33 @@ export function ClanPanel() {
       <>
         <Panel title={`[${c.tag}] ${c.name}`} icon={c.emblem || "flag"} className="clan" right={<span className="chip">{c.members.length}/{c.maxMembers}</span>}>
           {c.description && <p>{c.description}</p>}
-          <h4>Недельная цель клана</h4>
+          <h3>Недельная операция</h3>
           <Bar value={Math.min(c.total, c.goal)} max={c.goal} tone={done ? 'amber' : 'olive'} label="Цель клана" />
           <div className="req-row"><span className="small">{num(c.total)} / {num(c.goal)} очков</span><span className="muted small"><Icon name="clock" size={13} /> {duration(Math.max(0, (c.weekEndsAt - now()) / 1000))}</span></div>
+          <ol className="clan-operation">
+            {c.stages.map((stage) => {
+              const reached = c.total >= stage.goal;
+              const claimed = view.clan.stagesClaimed.includes(stage.id);
+              const ready = reached && view.clan.points >= stage.minPoints;
+              return <li key={stage.id} data-reached={reached}>
+                <span className="operation-mark"><Icon name={reached ? 'check' : 'lock'} size={16} /></span>
+                <div><b>{stage.name}</b><small className="muted">{num(stage.goal)} общих очков · личный вклад {stage.minPoints}</small>
+                  <ul className="reward-list small">{costEntries(stage.reward).map(([key, amount]) => <li key={key}><ResIcon k={key} size={13} />{num(amount)}</li>)}</ul>
+                </div>
+                <Btn variant={ready && !claimed ? 'amber' : 'ghost'} disabled={busy || !ready || claimed} onClick={async () => {
+                  if (await act('clan/stage-claim', { stageId: stage.id }, 'Награда этапа получена')) void load('');
+                }}>{claimed ? 'Получено' : ready ? 'Забрать' : reached ? 'Мало очков' : 'Закрыто'}</Btn>
+              </li>;
+            })}
+          </ol>
+          <h4>Финальная награда</h4>
           <ul className="reward-list small">{costEntries(config.clan.reward).map(([k, v]) => <li key={k}><ResIcon k={k} size={13} />{num(v)}</li>)}</ul>
-          <p className="muted small">Очки приносят победы: разведка 5, оборона и захват 8, испытания 6, сильные противники 15, дуэли 10. Ваш вклад за неделю: {view.clan.points}.</p>
+          <p className="muted small">Очки приносят победы: разведка 5, оборона и захват 8, испытания 6, сильные противники 15, дуэли 10. Рейд даёт 1 очко за волну, до 20 за выезд. Ваш вклад за неделю: {view.clan.points}.</p>
           <Btn variant={done && !view.clan.claimed ? 'amber' : 'ghost'} block icon={view.clan.claimed ? 'check' : 'trophy'} disabled={busy || !done || view.clan.claimed}
             onClick={async () => { await act('clan/claim', {}, 'Награда клана получена'); void load(''); }}>
             {view.clan.claimed ? 'Награда получена' : done ? 'Забрать награду' : 'Цель ещё не выполнена'}
           </Btn>
+          <Btn variant="ghost" icon="battle" onClick={() => go('battle', 'raid')}>Внести вклад рейдом</Btn>
         </Panel>
         {c.war && (
           <Panel title="Клановая война" icon="trophy" className="war">

@@ -1,3 +1,4 @@
+import { UpgradeTarget } from '../components/BaseUpgrade';
 import { BattleReplayDialog } from '../components/BattleReplay';
 import { ExpeditionBoard } from '../components/Expedition';
 import { useNav } from '../state/nav';
@@ -42,7 +43,10 @@ const OTHER_MODES = [
 export function BattleScreen() {
   const { view } = useGame();
   const { focus } = useNav();
-  const [tab, setTab] = useState<BattleTab>(focus === 'expedition' ? 'expedition' : 'ops');
+  const [tab, setTab] = useState<BattleTab>(focus === 'expedition' || focus === 'raid' ? focus : 'ops');
+  useEffect(() => {
+    if (focus === 'raid' || focus === 'expedition') setTab(focus);
+  }, [focus]);
   const activeTab = tab;
   const [mapTarget, setMapTarget] = useState('sector_0');
   if (view.battle) return <BattleArena key={view.battle.id} onExpeditionEnd={() => setTab('expedition')} />;
@@ -325,6 +329,7 @@ function BattleArena({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
 
       <Panel title="Команды" icon="power" className="controls">
         {b.intro && !done && <p className="first-move-note">Начни с «Атаки» или «Залпа». «Защита» помогает восстановить заряд.</p>}
+        {b.raid?.entry && b.turn === 0 && !done && <p className="first-move-note">{config.raid.entries[b.raid.entry].name} · {config.raid.entries[b.raid.entry].bonus}</p>}
         {b.expedition && <p className="first-move-note">Этап {view.expedition?.stage}/3 · прочность и заряд перейдут дальше.</p>}
         {done ? <Result onExpeditionEnd={onExpeditionEnd} /> : (
           <>
@@ -368,7 +373,7 @@ function BattleArena({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
       </Panel>
 
       <Modal open={confirm} title="Отступить?" onClose={() => setConfirm(false)}>
-        <p>Отряд покинет поле боя. Топливо не возвращается, награды не будет.</p>
+        <p>Отряд покинет поле боя. Топливо не возвращается. {b.raid ? 'Добыча за пройденные волны сохранится.' : 'Награды не будет.'}</p>
         <div className="modal-actions"><Btn variant="ghost" onClick={() => setConfirm(false)}>Остаться</Btn><Btn variant="danger" onClick={() => { setConfirm(false); void act('battle/action', { battleId: b.id, action: 'retreat' }); }}>Отступить</Btn></div>
       </Modal>
     </div>
@@ -397,11 +402,12 @@ function Result({ onExpeditionEnd }: { onExpeditionEnd: () => void }) {
       {r?.bonus && <p className="ok-note"><Icon name="check" size={14} /> Бонусное условие выполнено: +20%</p>}
       {r?.firstClear && <p className="ok-note"><Icon name="star" size={14} /> Первая победа: +50% кредитов и опыта</p>}
       {r?.waves !== undefined && <p className="ok-note"><Icon name="flag" size={14} /> Пройдено волн: {r.waves}</p>}
+      {b.raid && r && <UpgradeTarget loot={r} compact />}
       {r?.rating ? <p className={r.rating > 0 ? 'ok-note' : 'problem'}><Icon name="trophy" size={14} /> Рейтинг дуэлей: {r.rating > 0 ? '+' : ''}{r.rating}</p> : null}
       {r?.event && <p className="ok-note"><Icon name="flag" size={14} /> Бонус события недели применён</p>}
       <Btn variant="amber" block icon="trophy" disabled={busy} onClick={async () => { if (!await act('battle/claim', { battleId: b.id }, checkpoint ? undefined : 'Операция завершена')) return;
-        if (b.intro) go('base');
-        if (b.expedition) onExpeditionEnd(); }}>{checkpoint ? 'Продолжить экспедицию' : b.expedition && !r?.xp ? 'Завершить экспедицию' : b.intro && !r?.xp ? 'Вернуться в штаб' : 'Забрать награду'}</Btn>
+        if (b.intro || b.raid) go('base', b.raid && view.buildPlan ? 'after-raid' : null);
+        if (b.expedition) onExpeditionEnd(); }}>{checkpoint ? 'Продолжить экспедицию' : b.expedition && !r?.xp ? 'Завершить экспедицию' : b.intro && !r?.xp ? 'Вернуться в штаб' : b.raid ? 'Забрать добычу и вернуться' : 'Забрать награду'}</Btn>
       {b.status === 'won' && <Btn variant="ghost" block icon="arrow" onClick={() => setShare(true)}>Поделиться победой</Btn>}
       {b.replayAvailable && <Btn variant="ghost" block icon="clock" onClick={() => setReplay(true)}>Чёрный ящик</Btn>}
       {replay && <BattleReplayDialog id={b.id} onClose={() => setReplay(false)} />}

@@ -4,12 +4,13 @@ import type { TankCfg, TankView } from '../types';
 import { TankArt } from './TankArt';
 import { Btn, Modal } from './ui';
 
-const backgrounds = [
+const backgrounds: { id: string; name: string; color: string; image?: string }[] = [
   { id: 'hangar', name: 'Ангар', color: '#202620' },
   { id: 'archive', name: 'Архив', color: '#31352a' },
   { id: 'night', name: 'Ночная смена', color: '#16252a' },
   { id: 'polar', name: 'Полярный полигон', color: '#21435a' },
   { id: 'copper', name: 'Медный цех', color: '#492f28' },
+  { id: 'winter', name: 'Полярные огни', color: '#15263b', image: '/winter-front.webp' },
 ];
 
 export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: TankView; onClose: () => void }) {
@@ -36,9 +37,24 @@ export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: Tank
       if (!ctx) throw new Error('Нет холста');
       ctx.fillStyle = backdrop.color;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = '#ffffff22';
-      for (let x = 35; x < canvas.width; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
-      for (let y = 35; y < canvas.height; y += 44) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+      if (backdrop.image) {
+        const landscape = new Image();
+        landscape.src = backdrop.image;
+        await landscape.decode();
+        const scale = Math.max(canvas.width / landscape.width, canvas.height / landscape.height);
+        ctx.drawImage(landscape, (canvas.width - landscape.width * scale) / 2, (canvas.height - landscape.height * scale) / 2,
+          landscape.width * scale, landscape.height * scale);
+        const shade = ctx.createLinearGradient(0, 0, 0, canvas.height);
+        shade.addColorStop(0, '#10192369');
+        shade.addColorStop(.55, '#10192314');
+        shade.addColorStop(1, '#101923ec');
+        ctx.fillStyle = shade;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      } else {
+        ctx.strokeStyle = '#ffffff22';
+        for (let x = 35; x < canvas.width; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke(); }
+        for (let y = 35; y < canvas.height; y += 44) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke(); }
+      }
       ctx.save();
       if (flip) { ctx.translate(1200, 0); ctx.scale(-1, 1); }
       const width = closeup ? 1152 : 960;
@@ -59,7 +75,8 @@ export function TankPhoto({ tank, state, onClose }: { tank: TankCfg; state: Tank
     finally { setBusy(false); URL.revokeObjectURL(artUrl); }
   };
   return <Modal open title="Фоторежим" onClose={onClose}>
-    <div ref={scene} className="photo-scene" style={{ backgroundColor: backdrop.color }}>
+    <div ref={scene} className="photo-scene" data-winter={Boolean(backdrop.image)} style={{ backgroundColor: backdrop.color,
+      backgroundImage: backdrop.image ? `linear-gradient(0deg,#101923e8,transparent 58%), url(${backdrop.image})` : undefined }}>
       <div className="inspection-model" data-closeup={closeup}>
         <div className="inspection-side" data-flipped={flip}>
         <TankArt presentation={profile ? 'profile' : 'raised'} cls={tank.class} shape={tank.shape} size={600} camoId={state.cosmetic?.camo} emblemId={state.cosmetic?.emblem} />

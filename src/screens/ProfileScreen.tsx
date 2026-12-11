@@ -13,6 +13,7 @@ import { ReferralPanel } from '../components/Social';
 import { RankingsPanel } from '../components/Rankings';
 import { Tabs } from '../components/Tabs';
 import { Bar, Btn, Panel } from '../components/ui';
+import { useNav } from '../state/nav';
 import { useGame } from '../state/GameProvider';
 import { num, timeAgo } from '../lib/format';
 import type { LeaderRow } from '../types';
@@ -28,7 +29,9 @@ type PTab = 'cmd' | 'rank' | 'friends' | 'clan' | 'look' | 'set' | 'mail';
 
 export function ProfileScreen() {
   const { view, config, act, busy, now, markSeen } = useGame();
-  const [tab, setTab] = useState<PTab>(() => /^friend_\d+$/.test(tg()?.initDataUnsafe?.start_param || '') ? 'friends' : 'cmd');
+  const { focus } = useNav();
+  const [tab, setTab] = useState<PTab>(() => focus === 'clan' ? 'clan' : /^friend_\d+$/.test(tg()?.initDataUnsafe?.start_param || '') ? 'friends' : 'cmd');
+  useEffect(() => { if (focus === 'clan') setTab('clan'); }, [focus]);
   const [replayId, setReplayId] = useState<string>();
   const [name, setName] = useState(view.nickname);
   const [board, setBoard] = useState<{ top: LeaderRow[]; rank: number | null } | null>(null);
@@ -53,7 +56,7 @@ export function ProfileScreen() {
       {tab === 'cmd' && <div className="profile-grid">
       <Panel title="Командир" icon="profile">
         <div className="commander">
-          <div className={`badge profile-frame-${view.profileStyle.frame}`}><Icon name={config.profileStyle.avatar.find((item) => item.id === view.profileStyle.avatar)?.icon ?? 'profile'} size={22} /></div>
+          <div className={`badge profile-frame-${view.profileStyle.frame} avatar-${view.profileStyle.avatar}`}><Icon name={config.profileStyle.avatar.find((item) => item.id === view.profileStyle.avatar)?.icon ?? 'profile'} size={22} /></div>
           <div><h2>{view.nickname}</h2><p className="amber">{view.profileStyle.title === 'rank' ? view.commander.rank : config.profileStyle.title.find((item) => item.id === view.profileStyle.title)?.name}</p><p className="muted">Уровень командира {view.commander.level} · место в рейтинге: {board?.rank ?? '—'}</p></div>
         </div>
         <Bar value={view.commander.xp - view.commander.xpBase} max={xpMax} label="Опыт" />

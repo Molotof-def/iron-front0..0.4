@@ -11,6 +11,8 @@ import './styles/theme.css';
 import './styles/motion.css';
 import './styles/command.css';
 import './styles/inspection.css';
+import './styles/outpost.css';
+import './styles/winter.css';
 
 applySettings();
 setupTelegram();
